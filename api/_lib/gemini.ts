@@ -119,7 +119,8 @@ export async function geminiSpeak(text: string) {
 // Photo redesign: the customer's photo plus product reference photos in, the same room with those products out.
 // photo editing can bill to its own (paid) key; falls back to Aria's key
 export const imageKey = () => process.env.GEMINI_IMAGE_API_KEY || geminiKey()
-const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image'
+// Flash Lite Image: $0.0336 per 1K image (~₹3), half the price of Flash Image
+const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-lite-image'
 type Inline = { mime: string; data: string } // base64
 
 export async function geminiEditPhoto(photo: Inline, refs: (Inline & { label: string })[]) {
