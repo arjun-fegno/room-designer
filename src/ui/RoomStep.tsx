@@ -4,10 +4,11 @@ import { ROOMS } from '../lib/catalogue'
 import type { Room } from '../lib/catalogue'
 import { useRoomImage } from '../three/images'
 import { Img } from './common'
+import { SHOWCASE } from '../lib/retile'
 import type { Session } from '../App'
 
 const MAX = 5
-const SAMPLE_PHOTOS = ['demo/sample-bathroom-3.webp', 'demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
+const SAMPLE_PHOTOS = [SHOWCASE, 'demo/sample-bathroom-3.webp', 'demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
 const MAX_MB = 15
 
 function DemoCard({ room, active, onClick }: { room: Room; active: boolean; onClick: () => void }) {
@@ -89,7 +90,7 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
               <span className="text-xs text-ink-3">JPG, PNG or HEIC · up to {MAX_MB} MB each · stays on your device</span>
             </button>
             {/* one-click sample: two angles of a real bathroom, so the photo flow can be shown without a judge's own photos */}
-            <button onClick={() => update({ room: ROOMS[0], source: { kind: 'upload', photos: SAMPLE_PHOTOS } })} className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-4 text-sm hover:border-forest">
+            <button onClick={() => update({ room: ROOMS[2], source: { kind: 'upload', photos: SAMPLE_PHOTOS } })} className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-4 text-sm hover:border-forest">
               <span className="flex -space-x-2">{SAMPLE_PHOTOS.map(p => <img key={p} src={p} alt="" className="h-7 w-9 rounded-full border-2 border-white object-cover" />)}</span>
               <span className="hidden sm:inline">No photos handy?</span> <b className="text-forest">Try sample photos</b>
             </button>

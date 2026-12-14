@@ -3,6 +3,7 @@ import { CATEGORIES, EXCLUSIONS, STYLES, inr } from '../lib/catalogue'
 import { categoriesFor, lines, totals } from '../lib/engine'
 import { useRoomImage } from '../three/images'
 import { usePhotoEdit } from '../lib/photoEdit'
+import { SHOWCASE, useRetiled } from '../lib/retile'
 import { Img, ProductImg, Tag } from './common'
 import type { Session } from '../App'
 
@@ -15,6 +16,8 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
   const upload = s.source.kind === 'upload'
   const before = upload ? (s.source as { photos: string[] }).photos[0] : render.url
   const edit = usePhotoEdit(upload ? before : undefined, s.design)
+  const showcase = upload && before === SHOWCASE
+  const retiled = useRetiled(s.design, showcase)
   const style = STYLES.find(x => x.id === s.style)!
   const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -45,14 +48,14 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
       </header>
 
       <section className="print-break mt-8 grid gap-4 md:grid-cols-2">
-        {[[before, upload ? 'Your photo' : 'Original room'], [edit.url ?? after.url, !upload ? 'Redesigned' : edit.url ? 'AI redesign of your photo' : 'Concept render (simulated)']].map(([src, l]) => (
+        {[[before, upload ? 'Your photo' : 'Original room'], [showcase ? retiled : edit.url ?? after.url, !upload ? 'Redesigned' : showcase ? 'Your tiles applied' : edit.url ? 'AI redesign of your photo' : 'Concept render (simulated)']].map(([src, l]) => (
           <figure key={l} className="card overflow-hidden">
             <div className="aspect-[3/2]"><Img src={src} alt={l!} /></div>
             <figcaption className="px-4 py-2.5 text-sm font-medium">{l}</figcaption>
           </figure>
         ))}
       </section>
-      <p className="mt-2 text-xs text-ink-3">{upload ? (edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.') : 'Both images are 3D renders of the same demo room from the same camera; only the selected products differ.'}</p>
+      <p className="mt-2 text-xs text-ink-3">{upload ? (showcase ? 'Your floor and wall tiles laid into this photo; fixtures in the photo are unchanged.' : edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.') : 'Both images are 3D renders of the same demo room from the same camera; only the selected products differ.'}</p>
 
       <section className="print-break mt-10">
         <h2 className="font-serif text-2xl">Selected products</h2>

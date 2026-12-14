@@ -6,6 +6,7 @@ import { PLAN_META, categoriesFor, lineCost, lines, makePlans, qty, savingSugges
 import type { Design, Plan } from '../lib/engine'
 import { useRoomImage } from '../three/images'
 import { AI_PHOTO, usePhotoEdit } from '../lib/photoEdit'
+import { SHOWCASE, useRetiled } from '../lib/retile'
 import { BeforeAfter, Img, NoRender, ProductImg, RenderBoundary, RenderStatus, Tag } from './common'
 import { WEBGL } from '../three/snapshot'
 import { BudgetPicker } from './BudgetStep'
@@ -210,8 +211,10 @@ function Visual({ s, view, photoIdx, openCategory }: { s: Session; view: string;
   const before = upload ? (s.source as { photos: string[] }).photos[photoIdx] : render.url
   const edit = usePhotoEdit(upload ? before : undefined, s.design)
   const beforeLabel = upload ? 'Your photo' : 'Before'
-  const afterLabel = !upload ? 'After · your selection' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
-  const afterUrl = edit.url ?? after.url
+  const showcase = upload && before === SHOWCASE
+  const retiled = useRetiled(s.design, showcase)
+  const afterLabel = !upload ? 'After · your selection' : showcase ? 'Your tiles applied' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
+  const afterUrl = showcase ? retiled : edit.url ?? after.url
   const pending = edit.pending || after.pending
   const pendingLabel = edit.pending ? 'AI is redesigning your photo…' : undefined
   return (
@@ -240,7 +243,9 @@ function VisualCaption({ s, view, photoIdx, setPhotoIdx }: { s: Session; view: s
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-ink-3">
       <span className="max-w-2xl">
-        {photos.length
+        {photos[photoIdx] === SHOWCASE && view !== '3d'
+          ? <><b className="text-ink-2">Your tiles, this room:</b> the floor and wall tiles you pick are laid into this photo in perspective, under the same light. Fixtures in the photo stay as they are; switch to 3D to see your toilet, basin and taps.</>
+          : photos.length
           ? AI_PHOTO ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>
             : <><b className="text-ink-2">Simulated:</b> the redesign is a 3D concept of the {s.room.name.toLowerCase()} layout using your selected products — it is not an edit of your photo.</>
           : view === '3d'
