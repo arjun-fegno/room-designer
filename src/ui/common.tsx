@@ -40,6 +40,12 @@ export function Header({ screen, go, canJump }: { screen: Screen; go: (s: Screen
             ))}
           </nav>
         )}
+        {canJump && idx >= 0 && (
+          <div className="flex items-center gap-2 md:hidden" aria-label={`Step ${idx + 1} of 4: ${STEPS[idx].label}`}>
+            <span className="text-xs font-medium text-ink-2">{STEPS[idx].label}</span>
+            <div className="flex gap-1">{STEPS.map((st, i) => <button key={st.id} onClick={() => go(st.id)} aria-label={st.label} className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-6 bg-forest' : i < idx ? 'w-3 bg-good' : 'w-3 bg-line'}`} />)}</div>
+          </div>
+        )}
         <div className="hidden text-xs text-ink-3 lg:block">Independent prototype · indicative prices</div>
       </div>
     </header>

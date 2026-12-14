@@ -103,9 +103,9 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
   }
 
   if (!open) return (
-    <button onClick={() => setOpen(true)} className="no-print aria-fab fixed bottom-5 right-5 z-50 flex items-center gap-3 rounded-full bg-ink py-2 pl-2 pr-5 text-white shadow-2xl" aria-label="Talk to Aria, the AI designer">
+    <button onClick={() => setOpen(true)} className="no-print aria-fab fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-full bg-ink p-1.5 sm:bottom-5 sm:right-5 sm:py-2 sm:pl-2 sm:pr-5 text-white shadow-2xl" aria-label="Talk to Aria, the AI designer">
       <span className="aria-orb h-11 w-11" aria-hidden />
-      <span className="text-left leading-tight"><span className="block text-sm font-semibold">Talk to Aria</span><span className="block text-[11px] text-white/60">AI designer · voice</span></span>
+      <span className="hidden text-left leading-tight sm:block"><span className="block text-sm font-semibold">Talk to Aria</span><span className="block text-[11px] text-white/60">AI designer · voice</span></span>
     </button>
   )
 

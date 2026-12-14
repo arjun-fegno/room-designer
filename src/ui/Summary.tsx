@@ -17,10 +17,10 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
   const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
 
   return (
-    <main className="mx-auto max-w-[1100px] px-4 py-10 md:px-8">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <button className="btn-ghost" onClick={back}><ArrowLeft size={16} />Back to studio</button>
-        <div className="flex flex-wrap gap-2">
+    <main className="mx-auto max-w-[1100px] px-4 pb-24 pt-6 md:px-8 md:pt-10">
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <button className="btn-ghost self-start" onClick={back}><ArrowLeft size={16} />Back to studio</button>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*:last-child]:col-span-2">
           <button className="btn-ghost" onClick={restart}><RotateCcw size={16} />New design</button>
           {/* the hosted page's frame blocks the print dialog, so the button only exists where it works */}
           {import.meta.env.MODE !== 'hosted' && <button className="btn-ghost" onClick={() => window.print()}><Download size={16} />Download PDF</button>}
@@ -32,10 +32,10 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
       <header className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div>
           <span className="label">Room Designer · Design summary</span>
-          <h1 className="mt-2 font-serif text-4xl">{s.room.name}</h1>
+          <h1 className="mt-2 font-serif text-3xl md:text-4xl">{s.room.name}</h1>
           <p className="mt-1 text-ink-2">{style.name} · {s.room.floorSqft} sq.ft floor · {date}</p>
         </div>
-        <div className="text-right">
+        <div className="sm:text-right">
           <div className="label">Estimated product cost</div>
           <div className="font-serif text-4xl tabular-nums">{inr(t.total)}</div>
           <div className={t.over ? 'text-bad' : 'text-good'}>{t.over ? `${inr(-t.remaining)} over` : `${inr(t.remaining)} under`} your {inr(s.budget)} budget</div>
@@ -57,31 +57,31 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
         <div className="card mt-4 overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-cream text-left text-xs uppercase tracking-wider text-ink-3">
-              <tr><th className="p-3">Product</th><th className="hidden p-3 md:table-cell">Category</th><th className="p-3 text-right">Qty</th><th className="hidden p-3 text-right sm:table-cell">Unit price*</th><th className="p-3 text-right">Amount</th></tr>
+              <tr><th className="p-3">Product</th><th className="hidden p-3 md:table-cell">Category</th><th className="hidden p-3 text-right sm:table-cell">Qty</th><th className="hidden p-3 text-right sm:table-cell">Unit price*</th><th className="p-3 text-right">Amount</th></tr>
             </thead>
             <tbody className="divide-y divide-line">
               {ls.map(l => (
                 <tr key={l.category} className="print-break">
                   <td className="p-3">
                     <div className="flex items-center gap-3">
-                      <div className="h-12 w-16 shrink-0 overflow-hidden rounded-md"><ProductImg p={l.product} /></div>
-                      <div><div className="text-[10px] font-semibold uppercase tracking-wider text-brass">{l.product.brand}</div><div className="font-medium">{l.product.name}</div><div className="text-xs text-ink-3">Item {l.product.sku}{l.product.specs[0] ? ` · ${l.product.specs[0]}` : ''}</div></div>
+                      <div className="h-10 w-12 shrink-0 overflow-hidden rounded-md sm:h-12 sm:w-16"><ProductImg p={l.product} /></div>
+                      <div className="min-w-0 [overflow-wrap:anywhere]"><div className="text-[10px] font-semibold uppercase tracking-wider text-brass">{l.product.brand}</div><div className="font-medium">{l.product.name}</div><div className="text-xs text-ink-3"><span className="sm:hidden">{l.qty > 1 ? `${l.qty} sq.ft × ${inr(l.product.price)} · ` : ''}</span>Item {l.product.sku}{l.product.specs[0] ? ` · ${l.product.specs[0]}` : ''}</div></div>
                     </div>
                   </td>
                   <td className="hidden p-3 text-ink-2 md:table-cell">{CATEGORIES.find(c => c.id === l.category)!.name}</td>
-                  <td className="p-3 text-right tabular-nums">{l.qty}{l.qty > 1 ? ' sq.ft' : ''}</td>
+                  <td className="hidden p-3 text-right tabular-nums sm:table-cell">{l.qty}{l.qty > 1 ? ' sq.ft' : ''}</td>
                   <td className="hidden p-3 text-right tabular-nums sm:table-cell">{inr(l.product.price)}</td>
-                  <td className="p-3 text-right font-medium tabular-nums">{inr(l.cost)}</td>
+                  <td className="whitespace-nowrap p-3 text-right align-top font-medium tabular-nums sm:align-middle">{inr(l.cost)}</td>
                 </tr>
               ))}
               {ls.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-ink-3">No products selected yet — go back to the studio to add some.</td></tr>}
             </tbody>
-            <tfoot className="bg-cream/60">
-              <tr><td className="p-3 font-medium" colSpan={2}>Total estimated cost <span className="text-xs font-normal text-ink-3">* indicative</span></td><td colSpan={3} className="p-3 text-right font-serif text-xl tabular-nums">{inr(t.total)}</td></tr>
-              <tr><td className="p-3" colSpan={2}>Budget</td><td colSpan={3} className="p-3 text-right tabular-nums">{inr(s.budget)}</td></tr>
-              <tr><td className="p-3" colSpan={2}>{t.over ? 'Over budget' : 'Remaining budget'}</td><td colSpan={3} className={`p-3 text-right font-medium tabular-nums ${t.over ? 'text-bad' : 'text-good'}`}>{inr(Math.abs(t.remaining))}</td></tr>
-            </tfoot>
           </table>
+          <dl className="space-y-2 border-t border-line bg-cream/60 p-3 text-sm">
+            <div className="flex items-baseline justify-between gap-3"><dt className="font-medium">Total estimated cost <span className="text-xs font-normal text-ink-3">* indicative</span></dt><dd className="font-serif text-xl tabular-nums">{inr(t.total)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>Budget</dt><dd className="tabular-nums">{inr(s.budget)}</dd></div>
+            <div className="flex justify-between gap-3"><dt>{t.over ? 'Over budget' : 'Remaining budget'}</dt><dd className={`font-medium tabular-nums ${t.over ? 'text-bad' : 'text-good'}`}>{inr(Math.abs(t.remaining))}</dd></div>
+          </dl>
         </div>
       </section>
 

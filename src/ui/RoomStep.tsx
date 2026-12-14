@@ -63,13 +63,13 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
   const setPhotos = (p: string[]) => update({ source: p.length ? { kind: 'upload', photos: p } : { kind: 'demo' } })
 
   return (
-    <main className="mx-auto max-w-[1200px] px-4 py-10 md:px-8">
+    <main className="mx-auto max-w-[1200px] px-4 pb-16 pt-6 md:px-8 md:pt-10">
       <span className="label">Step 1 of 4</span>
       <h1 className="mt-2 font-serif text-3xl md:text-4xl">Which bathroom are we redesigning?</h1>
       <p className="mt-2 text-ink-2">Start instantly with a demo bathroom, or upload up to five photos of your own.</p>
 
       <h2 className="mt-8 font-medium">Demo bathrooms <span className="text-ink-3">— one click to start</span></h2>
-      <div className="mt-3 grid gap-4 md:grid-cols-3">
+      <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ROOMS.map(r => (
           <DemoCard key={r.id} room={r} active={s.source.kind === 'demo' && s.room.id === r.id}
             onClick={() => update({ room: r, source: { kind: 'demo' } })} />
@@ -91,12 +91,12 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
             {/* one-click sample: two angles of a real bathroom, so the photo flow can be shown without a judge's own photos */}
             <button onClick={() => update({ room: ROOMS[0], source: { kind: 'upload', photos: SAMPLE_PHOTOS } })} className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-4 text-sm hover:border-forest">
               <span className="flex -space-x-2">{SAMPLE_PHOTOS.map(p => <img key={p} src={p} alt="" className="h-7 w-9 rounded-full border-2 border-white object-cover" />)}</span>
-              No photos handy? <b className="text-forest">Try sample photos</b>
+              <span className="hidden sm:inline">No photos handy?</span> <b className="text-forest">Try sample photos</b>
             </button>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               {photos.map((src, i) => (
                 <Photo key={src} src={src} i={i}
                   replace={f => { if (valid(f)) setPhotos(photos.map((p, j) => (j === i ? URL.createObjectURL(f) : p))) }}
@@ -125,7 +125,7 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
         <input ref={input} type="file" accept="image/*" multiple hidden onChange={e => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
       </div>
 
-      <div className="mt-8 flex items-center justify-between">
+      <div className="sticky bottom-0 -mx-4 mt-8 flex items-center justify-between gap-3 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
         <span className="text-sm text-ink-3">Selected: <b className="text-ink">{s.source.kind === 'upload' ? `${photos.length} photo${photos.length > 1 ? 's' : ''} · ${s.room.name} layout` : s.room.name}</b></span>
         <button className="btn-primary px-6 py-3" onClick={next}>Continue <ArrowRight size={16} /></button>
       </div>

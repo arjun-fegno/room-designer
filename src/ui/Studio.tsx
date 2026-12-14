@@ -64,7 +64,7 @@ export default function Studio({ s, update, notify, finish, quote, ar }: Props) 
   const openCategory = (c: Category) => { setCat(c); setPanel('catalogue') }
 
   return (
-    <main className="mx-auto max-w-[1440px] px-4 pb-16 md:px-8">
+    <main className="mx-auto max-w-[1440px] px-4 pb-24 md:px-8">
       <BudgetBar s={s} t={t} update={update} finish={finish} quote={quote} />
       {t.over && <OverBudget s={s} onSwap={(p) => choose(p)} />}
 
@@ -74,12 +74,12 @@ export default function Studio({ s, update, notify, finish, quote, ar }: Props) 
           <section ref={vizRef} className="card scroll-mt-28 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
               <div className="flex gap-1" role="tablist">
-                {([['slider', SlidersHorizontal, 'Before / After'], ['side', Columns2, 'Side by side'], ['3d', Box, '3D explore']] as const).map(([id, I, l]) => (
+                {([['slider', SlidersHorizontal, 'Before / After', 'Compare'], ['side', Columns2, 'Side by side', 'Side'], ['3d', Box, '3D explore', '3D']] as const).map(([id, I, l, short]) => (
                   <button key={id} role="tab" aria-selected={view === id} onClick={() => setView(id)}
-                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm ${view === id ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><I size={15} />{l}</button>
+                    className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm ${view === id ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><I size={15} /><span className="hidden sm:inline">{l}</span><span className="sm:hidden">{short}</span></button>
                 ))}
               </div>
-              <button onClick={ar} className="flex items-center gap-1.5 rounded-full bg-brass/15 px-3 py-1.5 text-sm font-medium text-[#7a5f33] hover:bg-brass/25"><Smartphone size={15} />See it in my bathroom</button>
+              <button onClick={ar} className="flex items-center gap-1.5 rounded-full bg-brass/15 px-3 py-1.5 text-sm font-medium text-[#7a5f33] hover:bg-brass/25"><Smartphone size={15} /><span className="hidden sm:inline">See it in my bathroom</span><span className="sm:hidden">Try in AR</span></button>
               <span className="hidden text-xs text-ink-3 xl:inline">{room.name} · {room.floorSqft} sq.ft floor · {STYLES.find(x => x.id === style)!.name}</span>
             </div>
             <Visual s={s} view={view} photoIdx={photoIdx} openCategory={openCategory} />
@@ -87,7 +87,7 @@ export default function Studio({ s, update, notify, finish, quote, ar }: Props) 
           </section>
 
           {/* Generate */}
-          <section className="mt-5 flex flex-col items-start justify-between gap-4 rounded-2xl bg-forest p-6 text-white md:flex-row md:items-center">
+          <section className="mt-5 flex flex-col items-stretch justify-between gap-4 rounded-2xl bg-forest p-5 text-white sm:items-start md:flex-row md:items-center md:p-6">
             <div>
               <div className="flex items-center gap-2 font-serif text-2xl"><Sparkles size={20} className="text-brass" />Let us plan it for you</div>
               <p className="mt-1 max-w-xl text-sm text-white/75">
@@ -146,20 +146,22 @@ function BudgetBar({ s, t, update, finish, quote }: { s: Session; t: ReturnType<
   const pct = Math.min(t.pct, 100)
   return (
     <div className="no-print sticky top-[61px] z-30 -mx-4 border-b border-line bg-cream/95 px-4 py-2 backdrop-blur md:-mx-8 md:px-8 md:py-3">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 md:gap-x-8">
-        <Stat label="Total budget">
+      <div className="grid grid-cols-3 items-center gap-x-3 gap-y-2 md:flex md:flex-wrap md:gap-x-8">
+        <Stat label="Budget">
           <button onClick={() => setEdit(e => !e)} className="underline decoration-dotted underline-offset-4 hover:text-forest" aria-expanded={edit}>{inr(s.budget)}</button>
         </Stat>
-        <Stat label="Selected products">{inr(t.total)}</Stat>
+        <Stat label="Your design">{inr(t.total)}</Stat>
         <Stat label={t.over ? 'Over budget' : 'Remaining'}><span className={t.over ? 'text-bad' : 'text-good'}>{t.over ? '−' : ''}{inr(Math.abs(t.remaining))}</span></Stat>
-        <div className="order-last min-w-[180px] basis-full md:order-none md:basis-auto md:flex-1">
-          <div className="flex justify-between text-xs"><span className="label">Budget used</span><b className={t.over ? 'text-bad' : ''}>{t.pct.toFixed(0)}%</b></div>
-          <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-line">
+        <div className="col-span-3 min-w-[180px] md:flex-1">
+          <div className="hidden justify-between text-xs md:flex"><span className="label">Budget used</span><b className={t.over ? 'text-bad' : ''}>{t.pct.toFixed(0)}%</b></div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-line md:mt-1.5 md:h-2.5" role="progressbar" aria-label="Budget used" aria-valuenow={Math.round(t.pct)} aria-valuemin={0} aria-valuemax={100}>
             <div className={`h-full rounded-full transition-all duration-500 ${t.over ? 'bg-bad' : t.pct > 90 ? 'bg-brass' : 'bg-good'}`} style={{ width: `${pct}%` }} />
           </div>
         </div>
-        <button className="btn-ghost px-4 py-2 md:px-5 md:py-2.5" onClick={quote}>Get my quote</button>
-        <button className="btn-primary px-4 py-2 md:px-5 md:py-2.5" onClick={finish}><span className="hidden sm:inline">Save & view summary</span><span className="sm:hidden">Summary</span> <ArrowRight size={16} /></button>
+        <div className="col-span-3 grid grid-cols-2 gap-2 md:flex">
+          <button className="btn-ghost px-4 py-2 md:px-5 md:py-2.5" onClick={quote}>Get my quote</button>
+          <button className="btn-primary px-4 py-2 md:px-5 md:py-2.5" onClick={finish}><span className="hidden lg:inline">Save & view summary</span><span className="lg:hidden">Summary</span> <ArrowRight size={16} /></button>
+        </div>
       </div>
       {edit && (
         <div className="fade-up mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
@@ -173,7 +175,7 @@ function BudgetBar({ s, t, update, finish, quote }: { s: Session; t: ReturnType<
 }
 
 const Stat = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div><div className="label">{label}</div><div className="font-serif text-lg tabular-nums md:text-2xl">{children}</div></div>
+  <div className="min-w-0"><div className="label truncate">{label}</div><div className="font-serif text-base tabular-nums sm:text-lg md:text-2xl">{children}</div></div>
 )
 
 function OverBudget({ s, onSwap }: { s: Session; onSwap: (p: Product) => void }) {
@@ -341,7 +343,7 @@ function Catalogue({ s, cat, setCat, choose, remove }: { s: Session; cat: Catego
         ))}
       </div>
       <div className="overflow-y-auto p-3">
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-2">
           {items.map(p => {
             const selected = curId === p.id
             const newTotal = t.total - cur + lineCost(p, s.room)

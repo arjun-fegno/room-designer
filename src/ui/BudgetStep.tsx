@@ -39,7 +39,7 @@ export function BudgetPicker({ value, onChange }: { value: number; onChange: (n:
 export default function BudgetStep({ s, update, back, next }: { s: Session; update: (p: Partial<Session>) => void; back: () => void; next: () => void }) {
   const cheapest = makePlan('budget', s.budget, s.style, s.room, {})
   return (
-    <main className="mx-auto max-w-[1000px] px-4 py-10 md:px-8">
+    <main className="mx-auto max-w-[1000px] px-4 pb-16 pt-6 md:px-8 md:pt-10">
       <span className="label">Step 2 of 4</span>
       <h1 className="mt-2 font-serif text-3xl md:text-4xl">What's your total budget?</h1>
       <p className="mt-2 text-ink-2">Products only. We'll never recommend a combination that costs more than this.</p>
@@ -54,7 +54,7 @@ export default function BudgetStep({ s, update, back, next }: { s: Session; upda
       </div>
 
       <h2 className="mt-10 font-serif text-2xl">Pick a style</h2>
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {STYLES.map(st => (
           <button key={st.id} onClick={() => update({ style: st.id })} aria-pressed={s.style === st.id}
             className={`card p-5 text-left transition ${s.style === st.id ? 'border-forest ring-2 ring-forest' : 'hover:border-ink-3'}`}>
@@ -65,7 +65,7 @@ export default function BudgetStep({ s, update, back, next }: { s: Session; upda
         ))}
       </div>
 
-      <div className="mt-10 flex items-center justify-between">
+      <div className="sticky bottom-0 -mx-4 mt-10 flex items-center justify-between gap-3 border-t border-line bg-cream/95 px-4 py-3 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:p-0">
         <button className="btn-ghost" onClick={back}><ArrowLeft size={16} />Back</button>
         <button className="btn-primary px-6 py-3" onClick={next}>Open design studio <ArrowRight size={16} /></button>
       </div>
