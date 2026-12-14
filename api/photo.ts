@@ -3,13 +3,13 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CATEGORIES, byId } from '../src/lib/catalogue.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
-import { geminiEditPhoto, geminiKey } from './_lib/gemini.ts'
+import { geminiEditPhoto, imageKey } from './_lib/gemini.ts'
 
 const PHOTO = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/
 
 export async function POST(req: Request) {
   try {
-    if (!geminiKey()) return json({ error: 'AI photo editing is not configured' }, 503)
+    if (!imageKey()) return json({ error: 'AI photo editing is not configured' }, 503)
     const b = (await readJson(req, 3_000_000)) as { photo?: unknown; items?: unknown }
     const m = typeof b.photo === 'string' ? PHOTO.exec(b.photo) : null
     if (!m) throw new HttpError(400, 'photo must be a JPEG, PNG or WebP data URL')

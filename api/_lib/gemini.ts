@@ -117,6 +117,8 @@ export async function geminiSpeak(text: string) {
 }
 
 // Photo redesign: the customer's photo plus product reference photos in, the same room with those products out.
+// photo editing can bill to its own (paid) key; falls back to Aria's key
+export const imageKey = () => process.env.GEMINI_IMAGE_API_KEY || geminiKey()
 const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image'
 type Inline = { mime: string; data: string } // base64
 
@@ -133,7 +135,7 @@ export async function geminiEditPhoto(photo: Inline, refs: (Inline & { label: st
   })
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL()}:generateContent`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey() },
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': imageKey() },
     body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }),
   })
   const data = await r.json().catch(() => ({})) as { error?: { message?: string }; candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[] }
