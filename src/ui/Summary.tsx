@@ -54,7 +54,7 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
           </figure>
         ))}
       </section>
-      <p className="mt-2 text-xs text-ink-3">{showcase ? 'Your floor and wall tiles laid into this photo, under the same light; fixtures in the photo are unchanged.' : edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.'}</p>
+      <p className="mt-2 text-xs text-ink-3">{showcase ? 'Your tiles, toilet, basin and tap placed into this photo; bathtub, shower, cabinet and accessories are shown in the 3D view.' : edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.'}</p>
 
       <section className="print-break mt-10">
         <h2 className="font-serif text-2xl">Selected products</h2>
