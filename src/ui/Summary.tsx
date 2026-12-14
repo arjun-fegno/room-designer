@@ -1,11 +1,11 @@
-import { ArrowLeft, Download, RotateCcw, Save } from 'lucide-react'
+import { ArrowLeft, Download, MessageCircle, RotateCcw, Save } from 'lucide-react'
 import { CATEGORIES, EXCLUSIONS, STYLES, inr } from '../lib/catalogue'
 import { categoriesFor, lines, totals } from '../lib/engine'
 import { useRoomImage } from '../three/images'
 import { Img, ProductImg, Tag } from './common'
 import type { Session } from '../App'
 
-export default function Summary({ s, back, save, restart }: { s: Session; back: () => void; save: () => void; restart: () => void }) {
+export default function Summary({ s, back, save, restart, quote }: { s: Session; back: () => void; save: () => void; restart: () => void; quote: () => void }) {
   const t = totals(s.design, s.budget, s.room)
   const ls = lines(s.design, s.room)
   const kept = categoriesFor(s.room).filter(c => !s.design[c])
@@ -24,7 +24,8 @@ export default function Summary({ s, back, save, restart }: { s: Session; back: 
           <button className="btn-ghost" onClick={restart}><RotateCcw size={16} />New design</button>
           {/* the hosted page's frame blocks the print dialog, so the button only exists where it works */}
           {import.meta.env.MODE !== 'hosted' && <button className="btn-ghost" onClick={() => window.print()}><Download size={16} />Download PDF</button>}
-          <button className="btn-primary" onClick={save}><Save size={16} />Save design</button>
+          <button className="btn-ghost" onClick={save}><Save size={16} />Save design</button>
+          <button className="btn-primary" onClick={quote}><MessageCircle size={16} />Get my quote on WhatsApp</button>
         </div>
       </div>
 

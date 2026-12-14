@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ArrowDownRight, ArrowRight, Box, Check, Columns2, Loader2, Minus, Plus, Repeat, SlidersHorizontal, Sparkles, Wand2, X } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowRight, Box, Smartphone, Check, Columns2, Loader2, Minus, Plus, Repeat, SlidersHorizontal, Sparkles, Wand2, X } from 'lucide-react'
 import { CATEGORIES, EXCLUSIONS, PRICE_NOTE, STYLES, byId, inCategory, inr } from '../lib/catalogue'
 import type { Category, Product } from '../lib/catalogue'
 import { PLAN_META, categoriesFor, lineCost, lines, makePlans, qty, savingSuggestions, totals } from '../lib/engine'
@@ -14,9 +14,9 @@ const RoomView3D = lazy(() => import('../three/RoomView3D'))
 const catName = (c: Category) => CATEGORIES.find(x => x.id === c)!.name
 const unitPrice = (p: Product) => (p.category === 'floorTile' || p.category === 'wallTile' ? `${inr(p.price)}/sq.ft` : inr(p.price))
 
-type Props = { s: Session; update: (p: Partial<Session>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; finish: () => void }
+type Props = { s: Session; update: (p: Partial<Session>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; finish: () => void; quote: () => void; ar: () => void }
 
-export default function Studio({ s, update, notify, finish }: Props) {
+export default function Studio({ s, update, notify, finish, quote, ar }: Props) {
   const { room, budget, design, picks, style } = s
   const t = totals(design, budget, room)
   const [view, setView] = useState<'slider' | 'side' | '3d'>(s.source.kind === 'upload' ? 'side' : 'slider')
@@ -65,7 +65,7 @@ export default function Studio({ s, update, notify, finish }: Props) {
 
   return (
     <main className="mx-auto max-w-[1440px] px-4 pb-16 md:px-8">
-      <BudgetBar s={s} t={t} update={update} finish={finish} />
+      <BudgetBar s={s} t={t} update={update} finish={finish} quote={quote} />
       {t.over && <OverBudget s={s} onSwap={(p) => choose(p)} />}
 
       <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
@@ -79,7 +79,8 @@ export default function Studio({ s, update, notify, finish }: Props) {
                     className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs sm:px-3 sm:text-sm ${view === id ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><I size={15} />{l}</button>
                 ))}
               </div>
-              <span className="hidden text-xs text-ink-3 sm:inline">{room.name} · {room.floorSqft} sq.ft floor · {STYLES.find(x => x.id === style)!.name}</span>
+              <button onClick={ar} className="flex items-center gap-1.5 rounded-full bg-brass/15 px-3 py-1.5 text-sm font-medium text-[#7a5f33] hover:bg-brass/25"><Smartphone size={15} />See it in my bathroom</button>
+              <span className="hidden text-xs text-ink-3 xl:inline">{room.name} · {room.floorSqft} sq.ft floor · {STYLES.find(x => x.id === style)!.name}</span>
             </div>
             <Visual s={s} view={view} photoIdx={photoIdx} openCategory={openCategory} />
             <VisualCaption s={s} view={view} photoIdx={photoIdx} setPhotoIdx={setPhotoIdx} />
@@ -140,7 +141,7 @@ export default function Studio({ s, update, notify, finish }: Props) {
 }
 
 /* ---------- Budget bar ---------- */
-function BudgetBar({ s, t, update, finish }: { s: Session; t: ReturnType<typeof totals>; update: Props['update']; finish: () => void }) {
+function BudgetBar({ s, t, update, finish, quote }: { s: Session; t: ReturnType<typeof totals>; update: Props['update']; finish: () => void; quote: () => void }) {
   const [edit, setEdit] = useState(false)
   const pct = Math.min(t.pct, 100)
   return (
@@ -157,6 +158,7 @@ function BudgetBar({ s, t, update, finish }: { s: Session; t: ReturnType<typeof 
             <div className={`h-full rounded-full transition-all duration-500 ${t.over ? 'bg-bad' : t.pct > 90 ? 'bg-brass' : 'bg-good'}`} style={{ width: `${pct}%` }} />
           </div>
         </div>
+        <button className="btn-ghost px-4 py-2 md:px-5 md:py-2.5" onClick={quote}>Get my quote</button>
         <button className="btn-primary px-4 py-2 md:px-5 md:py-2.5" onClick={finish}><span className="hidden sm:inline">Save & view summary</span><span className="sm:hidden">Summary</span> <ArrowRight size={16} /></button>
       </div>
       {edit && (

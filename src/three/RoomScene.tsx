@@ -217,7 +217,7 @@ function Hit({ c, children, ...rest }: { c: Category; children: ReactNode } & Th
   )
 }
 
-function WashArea({ f, span, after }: { f: Fixtures; span: number; after: boolean }) {
+export function WashArea({ f, span, after }: { f: Fixtures; span: number; after: boolean }) {
   const basin = f.basin!, faucet = f.faucet, vanity = f.vanity
   if (basin.kind === 'pedestal') {
     // Pedestal stands on its own; a vanity (if chosen) goes beside it.
@@ -283,8 +283,9 @@ function Sun({ from, to, color, intensity }: { from: [number, number, number]; t
   const target = useMemo(() => new THREE.Object3D(), [])
   return (
     <>
+      {/* cast below: TS sees three.js types through two paths; same class at runtime */}
       <primitive object={target} position={to} />
-      <directionalLight position={from} target={target} color={color} intensity={intensity} castShadow
+      <directionalLight ref={l => { if (l) l.target = target as unknown as typeof l.target }} position={from} color={color} intensity={intensity} castShadow
         shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.03}
         shadow-camera-left={-4} shadow-camera-right={4} shadow-camera-top={4} shadow-camera-bottom={-4} shadow-camera-near={0.5} shadow-camera-far={14} />
     </>
@@ -303,7 +304,7 @@ function Downlight({ at }: { at: [number, number, number] }) {
   return (
     <>
       <primitive object={target} position={[at[0], 0, at[2]]} />
-      <spotLight position={at} target={target} angle={0.6} penumbra={1} intensity={4.5} distance={6} decay={2} color="#ffd6a3" />
+      <spotLight ref={l => { if (l) l.target = target as unknown as typeof l.target }} position={at} angle={0.6} penumbra={1} intensity={4.5} distance={6} decay={2} color="#ffd6a3" />
       <mesh position={at} rotation-x={Math.PI / 2}><circleGeometry args={[0.04, 24]} /><meshStandardMaterial color="#fff" emissive="#ffe2bd" emissiveIntensity={6} toneMapped={false} side={THREE.DoubleSide} /></mesh>
     </>
   )

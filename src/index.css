@@ -40,3 +40,14 @@ button:disabled { cursor: not-allowed; }
   body { background: white; }
   .print-break { break-inside: avoid; }
 }
+
+/* Aria: a living gradient orb (idle drift, faster when listening/speaking) */
+.aria-orb { border-radius: 9999px; flex-shrink: 0; background: conic-gradient(from 0deg, #b08d57, #e9d3a8, #2c5047, #9fd3c7, #b08d57); filter: saturate(1.1); box-shadow: 0 0 24px rgba(176,141,87,.45), inset 0 0 12px rgba(255,255,255,.35); animation: ariaSpin 6s linear infinite; }
+.aria-orb-live { animation: ariaSpin 1.6s linear infinite, ariaPulse 1.2s ease-in-out infinite; }
+.aria-mic-live { animation: ariaRing 1.2s ease-out infinite; }
+.aria-fab { animation: ariaFloat 3s ease-in-out infinite; }
+@keyframes ariaSpin { to { transform: rotate(360deg) } }
+@keyframes ariaPulse { 50% { box-shadow: 0 0 40px rgba(176,141,87,.8), inset 0 0 12px rgba(255,255,255,.5) } }
+@keyframes ariaRing { 0% { box-shadow: 0 0 0 0 rgba(180,68,47,.6) } 100% { box-shadow: 0 0 0 16px rgba(180,68,47,0) } }
+@keyframes ariaFloat { 50% { transform: translateY(-3px) } }
+@media (prefers-reduced-motion: reduce) { .aria-orb, .aria-orb-live, .aria-mic-live, .aria-fab { animation: none } }

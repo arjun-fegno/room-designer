@@ -9,6 +9,9 @@ import BudgetStep from './ui/BudgetStep'
 import Studio from './ui/Studio'
 import Summary from './ui/Summary'
 import { Header, Toast } from './ui/common'
+import Aria from './ui/Aria'
+import LeadForm, { type LeadRequest } from './ui/LeadForm'
+import ArQr from './ui/ArQr'
 
 export type Screen = 'home' | 'room' | 'budget' | 'studio' | 'summary'
 export type Source = { kind: 'demo' } | { kind: 'upload'; photos: string[] }
@@ -29,9 +32,14 @@ export const loadSaved = (): Saved[] => { try { return JSON.parse(localStorage.g
 const fresh = (): Session => ({ room: ROOMS[1], source: { kind: 'demo' }, budget: 200000, style: 'modern', design: {}, picks: {} })
 
 const Prerender = lazy(() => import('./Prerender'))
+const ArPage = lazy(() => import('./ar/ArPage'))
+const Inbox = lazy(() => import('./ui/Inbox'))
 
 export default function App() {
-  if (import.meta.env.DEV && location.search.includes('prerender')) return <Suspense><Prerender /><Snapshotter /></Suspense>
+  const q = new URLSearchParams(location.search)
+  if (import.meta.env.DEV && q.has('prerender')) return <Suspense><Prerender /><Snapshotter /></Suspense>
+  if (q.has('ar')) return <Suspense fallback={null}><ArPage ids={q.get('ar') ?? ''} /></Suspense>
+  if (q.has('inbox')) return <Suspense fallback={null}><Inbox /></Suspense>
   return <Main />
 }
 
@@ -61,17 +69,27 @@ function Main() {
     go('studio')
   }
 
+  const [ariaOpen, setAriaOpen] = useState(false)
+  const [lead, setLead] = useState<LeadRequest | null>(null)
+  const [arOpen, setArOpen] = useState(false)
+  const openLead = useCallback((notes: string, visit: boolean) => setLead({ source: 'aria', notes, visit }), [])
+  const openAr = useCallback(() => setArOpen(true), [])
+
   const quickDemo = () => { setS({ ...fresh(), room: ROOMS[1] }); go('studio') }
+  const talkToAria = () => { setS({ ...fresh(), room: ROOMS[1] }); go('studio'); setAriaOpen(true) }
   const restart = () => { setS(fresh()); go('room') }
 
   return (
     <div className="min-h-screen">
       <Header screen={screen} go={go} canJump={screen !== 'home'} />
-      {screen === 'home' && <Home start={() => go('room')} quickDemo={quickDemo} saved={saved} open={open} />}
+      {screen === 'home' && <Home start={() => go('room')} quickDemo={quickDemo} talk={talkToAria} saved={saved} open={open} />}
       {screen === 'room' && <RoomStep s={s} update={update} next={() => go('budget')} notify={notify} />}
       {screen === 'budget' && <BudgetStep s={s} update={update} back={() => go('room')} next={() => go('studio')} />}
-      {screen === 'studio' && <Studio s={s} update={update} notify={notify} finish={() => go('summary')} />}
-      {screen === 'summary' && <Summary s={s} back={() => go('studio')} save={save} restart={restart} />}
+      {screen === 'studio' && <Studio s={s} update={update} notify={notify} finish={() => go('summary')} quote={() => setLead({ source: 'quote' })} ar={openAr} />}
+      {screen === 'summary' && <Summary s={s} back={() => go('studio')} save={save} restart={restart} quote={() => setLead({ source: 'quote' })} />}
+      {(screen === 'studio' || screen === 'summary') && <Aria s={s} update={update} openLead={openLead} openAr={openAr} open={ariaOpen} setOpen={setAriaOpen} />}
+      {lead && <LeadForm s={s} req={lead} close={() => setLead(null)} />}
+      {arOpen && <ArQr design={s.design} close={() => setArOpen(false)} />}
       <Toast toast={toast} />
       <Snapshotter />
     </div>

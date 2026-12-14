@@ -4,3 +4,7 @@ dist-hosted
 .vercel
 .env*
 *.log
+abc-room-designer/
+.playwright-mcp/
+.leads.dev.json
+.claude/

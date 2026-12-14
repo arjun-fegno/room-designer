@@ -1,0 +1,76 @@
+// POST: a customer sends their design (with consent). GET: the showroom's lead inbox (PIN-protected).
+import { timingSafeEqual } from 'node:crypto'
+import { ROOMS, STYLES, byId } from '../src/lib/catalogue.ts'
+import { lines, totals } from '../src/lib/engine.ts'
+import type { Design } from '../src/lib/engine.ts'
+import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
+import { addLead, listLeads, storeConfigured } from './_lib/store.ts'
+
+const SOURCES = ['aria', 'ar', 'quote'] as const
+const str = (v: unknown, min: number, max: number, field: string) => {
+  if (typeof v !== 'string' || v.trim().length < min || v.trim().length > max) throw new HttpError(400, `${field} must be ${min}-${max} characters`)
+  return v.trim()
+}
+
+// Heat: how ready this lead is to buy, so the showroom calls the hottest first.
+function heatOf(l: { source: string; visit: boolean; total: number; budget: number; items: number; notes: string }) {
+  let h = { aria: 20, ar: 25, quote: 15 }[l.source] ?? 10
+  if (l.visit) h += 25
+  if (l.total > 0 && l.total <= l.budget) h += 15
+  if (l.budget >= 500000) h += 20; else if (l.budget >= 200000) h += 12
+  if (l.items >= 6) h += 10
+  if (l.notes.length > 40) h += 5
+  return Math.min(h, 100)
+}
+
+export async function POST(req: Request) {
+  try {
+    if (!storeConfigured()) return json({ error: 'Lead storage is not set up yet' }, 503)
+    const b = (await readJson(req, 20_000)) as Record<string, unknown>
+    const name = str(b.name, 2, 80, 'name')
+    const phone = String(b.phone ?? '').replace(/[\s\-()]/g, '')
+    if (!/^(\+?91)?[6-9]\d{9}$/.test(phone)) throw new HttpError(400, 'Enter a valid 10-digit Indian mobile number')
+    if (b.consent !== true) throw new HttpError(400, 'Consent is required')
+    const source = SOURCES.includes(b.source as never) ? (b.source as string) : 'quote'
+    const notes = typeof b.notes === 'string' ? b.notes.slice(0, 1000) : ''
+    const visit = b.visit === true
+    const prefer = b.prefer === 'call' ? 'call' : 'whatsapp'
+
+    // Re-derive the design from catalogue ids: never trust prices sent by the browser.
+    const d = (b.design ?? {}) as Record<string, unknown>
+    const room = ROOMS.find(r => r.id === d.room) ?? ROOMS[1]
+    const style = STYLES.find(s => s.id === d.style)?.id ?? 'modern'
+    const budget = Math.min(Math.max(Math.round(Number(d.budget) || 0), 10000), 100_000_000)
+    const design: Design = {}
+    for (const id of Array.isArray(d.items) ? d.items.slice(0, 12) : []) {
+      const p = typeof id === 'string' ? byId(id) : undefined
+      if (p) design[p.category] = p.id
+    }
+    const ls = lines(design, room)
+    const t = totals(design, budget, room)
+    const lead = {
+      id: crypto.randomUUID(), createdAt: new Date().toISOString(), name, phone: phone.slice(-10), prefer, visit, source, notes,
+      room: room.name, style, budget, total: t.total, over: t.over,
+      items: ls.map(l => ({ id: l.product.id, name: l.product.name.trim(), brand: l.product.brand, qty: l.qty, cost: l.cost })),
+    }
+    const saved = { ...lead, heat: heatOf({ ...lead, items: ls.length }) }
+    await addLead(saved)
+    return json({ ok: true, id: saved.id })
+  } catch (e) {
+    return errorResponse(e)
+  }
+}
+
+export async function GET(req: Request) {
+  try {
+    const pin = process.env.INBOX_PIN || (process.env.VERCEL ? '' : '0000') // local dev default PIN 0000
+    if (!pin) return json({ error: 'Set INBOX_PIN in the Vercel project to open the inbox' }, 503)
+    const given = Buffer.from(req.headers.get('x-inbox-pin') ?? '')
+    const want = Buffer.from(pin)
+    if (given.length !== want.length || !timingSafeEqual(given, want)) return json({ error: 'Wrong PIN' }, 401)
+    if (!storeConfigured()) return json({ error: 'Lead storage is not set up yet', leads: [] }, 503)
+    return json({ leads: await listLeads() })
+  } catch (e) {
+    return errorResponse(e)
+  }
+}

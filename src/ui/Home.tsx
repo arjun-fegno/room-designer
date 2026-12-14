@@ -6,7 +6,7 @@ import { useRoomImage } from '../three/images'
 import { BeforeAfter } from './common'
 import type { Saved } from '../App'
 
-export default function Home({ start, quickDemo, saved, open }: { start: () => void; quickDemo: () => void; saved: Saved[]; open: (d: Saved) => void }) {
+export default function Home({ start, quickDemo, talk, saved, open }: { start: () => void; quickDemo: () => void; talk: () => void; saved: Saved[]; open: (d: Saved) => void }) {
   // showcase: the ensuite in Classic Luxe at a premium budget (the ₹2L demo is one click away)
   const room = ROOMS[2]
   const HERO_BUDGET = 800000
@@ -26,7 +26,8 @@ export default function Home({ start, quickDemo, saved, open }: { start: () => v
             Pick your room, set a budget, and get three complete plans from a real catalogue — Roca, VitrA, Grohe, Toto, Gessi, Ispira and more — then see the redesign before you buy a single tile.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <button className="btn-primary px-7 py-3.5 text-base" onClick={start}>Start designing <ArrowRight size={18} /></button>
+            <button className="btn flex items-center gap-3 rounded-full bg-ink py-2 pl-2 pr-6 text-base text-white shadow-lg hover:bg-forest" onClick={talk}><span className="aria-orb h-9 w-9" aria-hidden />Talk to Aria, our AI designer</button>
+            <button className="btn-ghost px-6 py-3 text-base" onClick={start}>Design it myself <ArrowRight size={18} /></button>
             <button className="btn text-forest underline-offset-4 hover:underline" onClick={quickDemo}>Skip to the ₹2,00,000 demo</button>
           </div>
           <ol className="mt-10 grid max-w-lg grid-cols-3 gap-4 text-sm">

@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -27,10 +27,38 @@ const saveRenders = (): Plugin => ({
   },
 })
 
+// Dev-only bridge: serves api/<name>.ts (Web-standard GET/POST exports) at /api/<name>, as Vercel does in production.
+const apiFunctions = (): Plugin => ({
+  name: 'api-functions',
+  apply: 'serve',
+  configureServer(server) {
+    Object.assign(process.env, loadEnv('development', process.cwd(), '')) // server-only keys from .env.local
+    server.middlewares.use('/api', async (req, res) => {
+      const name = new URL(req.url!, 'http://x').pathname.replace(/^\/+|\/+$/g, '')
+      if (!/^[a-z-]+$/.test(name) || !existsSync(`api/${name}.ts`)) { res.statusCode = 404; res.end('Not found'); return }
+      try {
+        const mod = await server.ssrLoadModule(`/api/${name}.ts`)
+        const handler = mod[req.method ?? 'GET']
+        if (!handler) { res.statusCode = 405; res.end('Method not allowed'); return }
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        const body = chunks.length ? Buffer.concat(chunks) : undefined
+        const request = new Request(`http://localhost${req.originalUrl ?? req.url}`, { method: req.method, headers: req.headers as HeadersInit, body: req.method === 'GET' ? undefined : body })
+        const response: Response = await handler(request)
+        res.statusCode = response.status
+        response.headers.forEach((v, k) => res.setHeader(k, v))
+        res.end(Buffer.from(await response.arrayBuffer()))
+      } catch (e) {
+        console.error(e); res.statusCode = 500; res.end('Server error')
+      }
+    })
+  },
+})
+
 // relative base: the built app works from any URL path, not only the site root
 // `--mode hosted`: one JS file (the hosted page inlines it; it can't load extra chunks)
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [react(), tailwindcss(), saveRenders()],
+  plugins: [react(), tailwindcss(), saveRenders(), apiFunctions()],
   build: mode === 'hosted' ? { outDir: 'dist-hosted', rolldownOptions: { output: { inlineDynamicImports: true } } } : {},
 }))
