@@ -64,14 +64,14 @@ Pushes to `main` deploy automatically to Vercel (project `room-designer`, https:
 
 | Feature | Where | Needs |
 |---|---|---|
-| **Aria**, voice AI designer | "Talk to Aria" on the home page and studio | `ANTHROPIC_API_KEY` (server only). Without it Aria runs an offline keyword brain (English) and says "Offline demo brain". |
+| **Aria**, voice AI designer | "Talk to Aria" on the home page and studio | `GEMINI_API_KEY` (server only): Gemini is her brain (`gemini-3.8-flash`) and her voice (`gemini-3.8-flash-lite-tts`, voice Sulafat). Optional overrides: `GEMINI_MODEL`, `GEMINI_TTS_MODEL`, `GEMINI_VOICE`. If unset, `ANTHROPIC_API_KEY` makes Claude the brain with the browser voice; with neither, Aria runs an offline keyword brain (English) labelled "Offline demo brain". |
 | **AR try-on** | "See it in my bathroom" → QR → `?ar=<product ids>` | Chrome on Android with Google Play Services for AR. Other devices get a 3D showroom preview. |
 | **Lead capture** | Aria, AR page "Save", "Get my quote" | Upstash Redis (Vercel → Storage → Marketplace → Upstash Redis; it sets `KV_REST_API_URL` / `KV_REST_API_TOKEN`). Local dev stores leads in `.leads.dev.json`. |
 | **Lead inbox** | `/?inbox` | `INBOX_PIN` (local dev PIN is `0000`) |
 | WhatsApp button after a lead | lead form | optional `VITE_SHOWROOM_WHATSAPP`, e.g. `919800000000` |
 
-How Aria works: `api/aria.ts` sends the conversation to Claude Opus 5.5 (low effort for fast voice replies, refusal fallback on) with the catalogue in a cached system prompt. Claude calls tools (`src/aria/tools.ts`) that run in the browser (`src/aria/agent.ts`): they change the live design and return totals from the budget engine, so Aria never invents prices. Voice uses the browser's speech recognition and speech synthesis (English, Hindi, Malayalam).
+How Aria works: `api/aria.ts` sends the conversation to Gemini through the Interactions API (`api/_lib/gemini.ts`, stateful via `previous_interaction_id`, low thinking for fast replies), or to Claude Opus 5.5 if only an Anthropic key is set, with the catalogue in the system prompt (`api/_lib/aria-prompt.ts`). The model calls tools (`src/aria/tools.ts`) that run in the browser (`src/aria/agent.ts`): they change the live design and return totals from the budget engine, so Aria never invents prices. Listening uses the browser's speech recognition (English, Hindi, Malayalam). Speaking uses Gemini TTS via `api/speak.ts`, falling back to the browser's voice if that fails.
 
 Leads: `api/leads.ts` validates input, re-prices the design from catalogue ids on the server (browser prices are never trusted), scores how ready the lead is ("heat"), and stores it. The inbox needs the PIN because it shows phone numbers.
 
-Local dev: put server-only keys in `.env.local` (git-ignored), e.g. `ANTHROPIC_API_KEY=...`; `npm run dev` serves `/api/*` through a small Vite bridge.
+Local dev: put server-only keys in `.env.local` (git-ignored), e.g. `GEMINI_API_KEY=...`, then restart `npm run dev`; `npm run dev` serves `/api/*` through a small Vite bridge.

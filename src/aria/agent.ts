@@ -95,7 +95,7 @@ export function createExecutor(get: () => Session, set: (patch: Partial<Session>
 export class OfflineError extends Error {}
 
 // One customer utterance -> Claude turns + tool runs until Claude stops calling tools. Returns what Aria says.
-export async function talk(history: Msg[], userText: string, s: Session, execute: ReturnType<typeof createExecutor>, onStep?: () => void): Promise<string> {
+export async function talk(history: Msg[], userText: string, s: Session, execute: ReturnType<typeof createExecutor>, onProvider?: (p: string) => void): Promise<string> {
   history.push({ role: 'user', content: [{ type: 'text', text: `<design_state>\n${designState(s)}\n</design_state>` }, { type: 'text', text: userText }] })
   const said: string[] = []
   for (let step = 0; step < 8; step++) {
@@ -103,6 +103,7 @@ export async function talk(history: Msg[], userText: string, s: Session, execute
     const data = await r.json().catch(() => ({}))
     if (r.status === 503 && data.offline) { history.pop(); throw new OfflineError(data.error) }
     if (!r.ok) { history.pop(); throw new Error(data.error || `Aria error ${r.status}`) }
+    if (data.provider) onProvider?.(data.provider)
     const content = data.content as Anthropic.Beta.BetaContentBlock[]
     history.push({ role: 'assistant', content: content as Anthropic.Beta.BetaContentBlockParam[] }) // unchanged, incl. thinking blocks
     if (data.stop_reason === 'refusal') return "Sorry, I can't help with that. Let's get back to your bathroom."
@@ -114,7 +115,6 @@ export async function talk(history: Msg[], userText: string, s: Session, execute
       return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(out.result), is_error: out.error }
     })
     history.push({ role: 'user', content: results }) // all results in one message
-    onStep?.()
   }
   return said.join(' ') || 'Done. Take a look at the room.'
 }

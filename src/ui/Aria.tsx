@@ -21,7 +21,9 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
   const [text, setText] = useState('')
   const [lang, setLang] = useState('en-IN')
   const [muted, setMuted] = useState(false)
-  const [mode, setMode] = useState<'ai' | 'offline' | null>(null)
+  const [mode, setMode] = useState<'gemini' | 'claude' | 'offline' | null>(null)
+  const voiceOk = useRef(true) // Gemini voice; switches to the browser voice after a failure
+  const audio = useRef<HTMLAudioElement | null>(null)
   const sRef = useRef(s); sRef.current = s
   const history = useRef<Anthropic.Beta.BetaMessageParam[]>([])
   const rec = useRef<Rec | null>(null)
@@ -29,11 +31,31 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
   const execute = useMemo(() => createExecutor(() => sRef.current, p => { sRef.current = { ...sRef.current, ...p }; update(p) }, { openLead, openAr }), [update, openLead, openAr])
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [bubbles, interim, status])
-  useEffect(() => () => { rec.current?.stop(); speechSynthesis?.cancel() }, [])
+  useEffect(() => () => { rec.current?.stop(); audio.current?.pause(); speechSynthesis?.cancel() }, [])
 
-  const speak = (t: string) => {
-    if (muted || !('speechSynthesis' in window)) return
-    speechSynthesis.cancel()
+  const stopVoice = () => { audio.current?.pause(); audio.current = null; speechSynthesis?.cancel() }
+
+  // Aria's own voice (Gemini, natural, auto-detects Hindi/Malayalam); browser voice if it is unavailable.
+  const speak = async (t: string) => {
+    if (muted) return
+    stopVoice()
+    if (voiceOk.current) {
+      try {
+        const r = await fetch('api/speak', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t.slice(0, 700) }) })
+        if (!r.ok) throw new Error(String(r.status))
+        const a = new Audio(URL.createObjectURL(await r.blob()))
+        audio.current = a
+        a.onended = () => { URL.revokeObjectURL(a.src); setStatus(st => (st === 'speaking' ? 'idle' : st)) }
+        setStatus('speaking')
+        await a.play()
+        return
+      } catch { voiceOk.current = false }
+    }
+    browserSpeak(t)
+  }
+
+  const browserSpeak = (t: string) => {
+    if (!('speechSynthesis' in window)) return
     const u = new SpeechSynthesisUtterance(t)
     u.lang = lang; u.rate = 1.03
     const v = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-').startsWith(lang.slice(0, 2)) && /female|zira|heera|google/i.test(v.name))
@@ -51,7 +73,7 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
     let reply: string, error = false
     try {
       if (mode === 'offline') reply = offlineTalk(q, sRef.current, execute)
-      else { reply = await talk(history.current, q, sRef.current, execute); setMode('ai') }
+      else reply = await talk(history.current, q, sRef.current, execute, p => setMode(p === 'claude' ? 'claude' : 'gemini'))
     } catch (e) {
       if (e instanceof OfflineError) { setMode('offline'); reply = offlineTalk(q, sRef.current, execute) }
       else { reply = e instanceof Error ? e.message : 'Something went wrong. Please try again.'; error = true }
@@ -64,7 +86,7 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
   const listen = () => {
     if (!RecCtor) return
     if (status === 'listening') { rec.current?.stop(); return }
-    speechSynthesis?.cancel()
+    stopVoice()
     const r = new RecCtor()
     r.lang = lang; r.interimResults = true; r.continuous = false
     let finalText = ''
@@ -92,14 +114,14 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
       <header className="flex items-center gap-3 border-b border-white/10 px-4 py-3">
         <span className={`aria-orb h-9 w-9 ${status !== 'idle' ? 'aria-orb-live' : ''}`} aria-hidden />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 font-semibold">Aria {mode && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${mode === 'ai' ? 'bg-brass/25 text-sand' : 'bg-white/10 text-white/70'}`}>{mode === 'ai' ? 'Claude AI' : 'Offline demo brain'}</span>}</div>
+          <div className="flex items-center gap-2 font-semibold">Aria {mode && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${mode === 'offline' ? 'bg-white/10 text-white/70' : 'bg-brass/25 text-sand'}`}>{{ gemini: 'Gemini AI', claude: 'Claude AI', offline: 'Offline demo brain' }[mode]}</span>}</div>
           <div className="text-[11px] text-white/55">{{ idle: 'AI bathroom designer', listening: 'Listening…', thinking: 'Designing…', speaking: 'Speaking…' }[status]}</div>
         </div>
         <div className="flex rounded-full bg-white/10 p-0.5 text-xs" role="radiogroup" aria-label="Language">
           {LANGS.map(l => <button key={l.id} role="radio" aria-checked={lang === l.id} onClick={() => setLang(l.id)} className={`rounded-full px-2 py-1 ${lang === l.id ? 'bg-white text-ink' : 'text-white/70'}`}>{l.label}</button>)}
         </div>
-        <button onClick={() => { setMuted(m => !m); speechSynthesis?.cancel() }} className="rounded-full p-1.5 text-white/70 hover:bg-white/10" aria-label={muted ? 'Unmute Aria' : 'Mute Aria'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>
-        <button onClick={() => { setOpen(false); rec.current?.stop(); speechSynthesis?.cancel() }} className="rounded-full p-1.5 text-white/70 hover:bg-white/10" aria-label="Close Aria"><X size={17} /></button>
+        <button onClick={() => { setMuted(m => !m); stopVoice() }} className="rounded-full p-1.5 text-white/70 hover:bg-white/10" aria-label={muted ? 'Unmute Aria' : 'Mute Aria'}>{muted ? <VolumeX size={17} /> : <Volume2 size={17} />}</button>
+        <button onClick={() => { setOpen(false); rec.current?.stop(); stopVoice() }} className="rounded-full p-1.5 text-white/70 hover:bg-white/10" aria-label="Close Aria"><X size={17} /></button>
       </header>
 
       <div ref={scroller} className="flex-1 space-y-2.5 overflow-y-auto px-4 py-4 text-sm" aria-live="polite">

@@ -1,0 +1,115 @@
+// Gemini (Interactions API, plain fetch) for Aria's brain and voice. Server-only: the key never reaches the browser.
+import { ARIA_TOOLS } from '../../src/aria/tools.ts'
+import { SYSTEM } from './aria-prompt.ts'
+import { HttpError } from './http.ts'
+
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
+export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || ''
+const BRAIN_MODEL = () => process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+const VOICE_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts'
+const VOICE = () => process.env.GEMINI_VOICE || 'Sulafat' // warm female-sounding voice; auto-detects Hindi/Malayalam
+
+async function interact(body: object) {
+  const r = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey(), 'Api-Revision': '2026-05-20' },
+    body: JSON.stringify(body),
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    console.error('Gemini error', r.status, JSON.stringify(data).slice(0, 500))
+    if (r.status === 401 || r.status === 403) throw new HttpError(503, 'Gemini key rejected')
+    if (r.status === 429) throw new HttpError(429, 'Aria is busy, try again in a moment')
+    throw new HttpError(502, 'Aria is unavailable right now')
+  }
+  return data as GeminiInteraction
+}
+
+type Step = { type: string; id?: string; name?: string; arguments?: Record<string, unknown>; content?: { type: string; text?: string; data?: string; mime_type?: string }[] }
+type GeminiInteraction = { id: string; status: string; steps?: Step[] }
+
+// Gemini takes a JSON Schema subset: no type arrays, nullable values or additionalProperties.
+// Nullable fields become optional; the browser executor treats a missing field as "no change".
+function simplify(schema: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(schema)) {
+    if (k === 'additionalProperties' || k === 'strict') continue
+    if (k === 'type' && Array.isArray(v)) out.type = v.find(t => t !== 'null')
+    else if (k === 'enum' && Array.isArray(v)) out.enum = v.filter(e => e !== null)
+    else if (k === 'properties') out.properties = Object.fromEntries(Object.entries(v as object).map(([n, p]) => [n, simplify(p)]))
+    else if (k === 'items') out.items = simplify(v as Record<string, unknown>)
+    else if (k === 'required') {
+      const props = schema.properties as Record<string, { type?: unknown }> | undefined
+      out.required = (v as string[]).filter(n => !(Array.isArray(props?.[n]?.type) && (props![n].type as string[]).includes('null')))
+    } else out[k] = v
+  }
+  return out
+}
+const TOOLS = ARIA_TOOLS.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: simplify(t.input_schema as Record<string, unknown>) }))
+
+// The browser keeps one transcript in the Anthropic message shape (text / tool_use / tool_result blocks).
+// Gemini is stateful: each assistant turn carries the interaction id, and we send only what came after it.
+type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown; is_error?: boolean; gemini_interaction?: string }
+type Msg = { role: 'user' | 'assistant'; content: string | Block[] }
+
+export async function geminiTurn(messages: Msg[]) {
+  let prevIdx = -1, prevId: string | undefined
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    const id = m.role === 'assistant' && Array.isArray(m.content) ? m.content.find(b => b.gemini_interaction)?.gemini_interaction : undefined
+    if (id) { prevIdx = i; prevId = id; break }
+  }
+  const toolNames = new Map<string, string>()
+  for (const m of messages) if (m.role === 'assistant' && Array.isArray(m.content)) for (const b of m.content) if (b.type === 'tool_use' && b.id) toolNames.set(b.id, b.name!)
+
+  const input: object[] = []
+  let text = ''
+  for (const m of messages.slice(prevIdx + 1)) {
+    if (m.role !== 'user') continue
+    for (const b of typeof m.content === 'string' ? [{ type: 'text', text: m.content } as Block] : m.content) {
+      if (b.type === 'text' && b.text) text += (text ? '\n' : '') + b.text
+      if (b.type === 'tool_result' && b.tool_use_id) input.push({
+        type: 'function_result', call_id: b.tool_use_id, name: toolNames.get(b.tool_use_id) ?? 'unknown', is_error: !!b.is_error,
+        result: [{ type: 'text', text: typeof b.content === 'string' ? b.content : JSON.stringify(b.content) }],
+      })
+    }
+  }
+  if (text) input.push({ type: 'user_input', content: [{ type: 'text', text }] })
+  if (!input.length) throw new HttpError(400, 'Nothing new to send')
+
+  const res = await interact({
+    model: BRAIN_MODEL(),
+    system_instruction: SYSTEM,
+    tools: TOOLS,
+    input,
+    ...(prevId ? { previous_interaction_id: prevId } : {}),
+    store: true, // conversation state lives with Gemini between turns
+    generation_config: { thinking_level: 'low', thinking_summaries: 'none' },
+  })
+
+  const content: Block[] = []
+  for (const s of res.steps ?? []) {
+    if (s.type === 'model_output') for (const c of s.content ?? []) if (c.type === 'text' && c.text) content.push({ type: 'text', text: c.text })
+    if (s.type === 'function_call' && s.id && s.name) content.push({ type: 'tool_use', id: s.id, name: s.name, input: s.arguments ?? {} })
+  }
+  if (!content.length) content.push({ type: 'text', text: '' })
+  content[0].gemini_interaction = res.id
+  const calls = content.some(b => b.type === 'tool_use')
+  if (res.status === 'failed') throw new HttpError(502, 'Aria could not finish that, please try again')
+  return { content, stop_reason: calls ? 'tool_use' : 'end_turn', provider: 'gemini' }
+}
+
+// Text -> spoken WAV (24 kHz mono 16-bit) in Aria's voice.
+export async function geminiSpeak(text: string) {
+  const req = (speechField: 'speech_config' | 'structured_speech_config') => interact({
+    model: VOICE_MODEL(),
+    input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style: 'warm, friendly and calm, like a helpful interior designer' }] }] }],
+    response_format: { type: 'audio', mime_type: 'audio/wav' },
+    generation_config: { [speechField]: [{ voice: VOICE() }] },
+  })
+  // The docs name this field two ways (speech page vs API reference); try the second if the first is rejected.
+  let res: GeminiInteraction
+  try { res = await req('speech_config') } catch (e) { if (e instanceof HttpError && e.status === 502) res = await req('structured_speech_config'); else throw e }
+  for (const s of res.steps ?? []) for (const c of s.content ?? []) if (c.type === 'audio' && c.data) return { audio: Buffer.from(c.data, 'base64'), mime: c.mime_type || 'audio/wav' }
+  throw new HttpError(502, 'No audio returned')
+}
