@@ -7,6 +7,7 @@ import { Img } from './common'
 import type { Session } from '../App'
 
 const MAX = 5
+const SAMPLE_PHOTOS = ['demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
 const MAX_MB = 15
 
 function DemoCard({ room, active, onClick }: { room: Room; active: boolean; onClick: () => void }) {
@@ -81,11 +82,18 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
         onDrop={e => { e.preventDefault(); setDrag(false); add(e.dataTransfer.files) }}
         className={`mt-3 rounded-2xl border-2 border-dashed p-5 transition ${drag ? 'border-forest bg-white' : 'border-line'}`}>
         {photos.length === 0 ? (
-          <button onClick={() => input.current?.click()} className="flex w-full flex-col items-center gap-2 py-8 text-ink-2">
-            <span className="grid h-12 w-12 place-items-center rounded-full bg-white text-forest shadow-sm"><Upload size={20} /></span>
-            <span><b className="text-ink">Click to upload</b> or drag photos here</span>
-            <span className="text-xs text-ink-3">JPG, PNG or HEIC · up to {MAX_MB} MB each · stays on your device</span>
-          </button>
+          <div className="flex flex-col items-center gap-3 py-6 text-ink-2">
+            <button onClick={() => input.current?.click()} className="flex flex-col items-center gap-2">
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-white text-forest shadow-sm"><Upload size={20} /></span>
+              <span><b className="text-ink">Click to upload</b> or drag photos here</span>
+              <span className="text-xs text-ink-3">JPG, PNG or HEIC · up to {MAX_MB} MB each · stays on your device</span>
+            </button>
+            {/* one-click sample: two angles of a real bathroom, so the photo flow can be shown without a judge's own photos */}
+            <button onClick={() => update({ room: ROOMS[0], source: { kind: 'upload', photos: SAMPLE_PHOTOS } })} className="flex items-center gap-2 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-4 text-sm hover:border-forest">
+              <span className="flex -space-x-2">{SAMPLE_PHOTOS.map(p => <img key={p} src={p} alt="" className="h-7 w-9 rounded-full border-2 border-white object-cover" />)}</span>
+              No photos handy? <b className="text-forest">Try sample photos</b>
+            </button>
+          </div>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
