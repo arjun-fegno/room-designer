@@ -205,15 +205,15 @@ function OverBudget({ s, onSwap }: { s: Session; onSwap: (p: Product) => void })
 
 /* ---------- Visualisation ---------- */
 function Visual({ s, view, photoIdx, openCategory }: { s: Session; view: string; photoIdx: number; openCategory: (c: Category) => void }) {
-  const render = useRoomImage(s.room, null, 'before')
-  const after = useRoomImage(s.room, s.design, 'after')
-  const upload = s.source.kind === 'upload'
-  const before = upload ? (s.source as { photos: string[] }).photos[photoIdx] : render.url
+  // demo rooms are shown in the showcase photo; customer photos get the 3D concept (or the AI edit when it is on)
+  const before = s.source.kind === 'upload' ? s.source.photos[photoIdx] : SHOWCASE
+  const showcase = before === SHOWCASE
+  const upload = !showcase
+  const after = useRoomImage(upload ? s.room : null, s.design, 'after')
   const edit = usePhotoEdit(upload ? before : undefined, s.design)
-  const beforeLabel = upload ? 'Your photo' : 'Before'
-  const showcase = upload && before === SHOWCASE
   const retiled = useRetiled(s.design, showcase)
-  const afterLabel = !upload ? 'After · your selection' : showcase ? 'Your tiles applied' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
+  const beforeLabel = upload ? 'Your photo' : 'Before'
+  const afterLabel = showcase ? 'After · your tiles' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
   const afterUrl = showcase ? retiled : edit.url ?? after.url
   const pending = edit.pending || after.pending
   const pendingLabel = edit.pending ? 'AI is redesigning your photo…' : undefined
@@ -243,7 +243,7 @@ function VisualCaption({ s, view, photoIdx, setPhotoIdx }: { s: Session; view: s
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-ink-3">
       <span className="max-w-2xl">
-        {photos[photoIdx] === SHOWCASE && view !== '3d'
+        {(photos[photoIdx] ?? SHOWCASE) === SHOWCASE && view !== '3d'
           ? <><b className="text-ink-2">Your tiles, this room:</b> the floor and wall tiles you pick are laid into this photo in perspective, under the same light. Fixtures in the photo stay as they are; switch to 3D to see your toilet, basin and taps.</>
           : photos.length
           ? AI_PHOTO ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>

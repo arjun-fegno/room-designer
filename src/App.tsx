@@ -29,7 +29,7 @@ export type Saved = { id: string; name: string; savedAt: number; roomId: string;
 const SAVED_KEY = 'abc-room-designer:saved'
 export const loadSaved = (): Saved[] => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]') } catch { return [] } }
 
-const fresh = (): Session => ({ room: ROOMS[1], source: { kind: 'demo' }, budget: 200000, style: 'modern', design: {}, picks: {} })
+const fresh = (): Session => ({ room: ROOMS[2], source: { kind: 'demo' }, budget: 200000, style: 'modern', design: {}, picks: {} })
 
 const Prerender = lazy(() => import('./Prerender'))
 const ArPage = lazy(() => import('./ar/ArPage'))
@@ -65,7 +65,7 @@ function Main() {
   }
 
   const open = (d: Saved) => {
-    setS({ room: ROOMS.find(r => r.id === d.roomId) ?? ROOMS[1], source: { kind: 'demo' }, budget: d.budget, style: d.style, design: d.design, picks: d.picks })
+    setS({ room: ROOMS.find(r => r.id === d.roomId) ?? ROOMS[2], source: { kind: 'demo' }, budget: d.budget, style: d.style, design: d.design, picks: d.picks })
     go('studio')
   }
 
@@ -75,8 +75,8 @@ function Main() {
   const openLead = useCallback((notes: string, visit: boolean) => setLead({ source: 'aria', notes, visit }), [])
   const openAr = useCallback(() => setArOpen(true), [])
 
-  const quickDemo = () => { setS({ ...fresh(), room: ROOMS[1] }); go('studio') }
-  const talkToAria = () => { setS({ ...fresh(), room: ROOMS[1] }); go('studio'); setAriaOpen(true) }
+  const quickDemo = () => { setS(fresh()); go('studio') }
+  const talkToAria = () => { setS(fresh()); go('studio'); setAriaOpen(true) }
   const restart = () => { setS(fresh()); go('room') }
 
   return (

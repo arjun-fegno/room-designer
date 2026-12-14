@@ -11,12 +11,11 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
   const t = totals(s.design, s.budget, s.room)
   const ls = lines(s.design, s.room)
   const kept = categoriesFor(s.room).filter(c => !s.design[c])
-  const render = useRoomImage(s.room, null, 'before')
-  const after = useRoomImage(s.room, s.design, 'after')
-  const upload = s.source.kind === 'upload'
-  const before = upload ? (s.source as { photos: string[] }).photos[0] : render.url
+  const before = s.source.kind === 'upload' ? s.source.photos[0] : SHOWCASE
+  const showcase = before === SHOWCASE
+  const upload = !showcase
+  const after = useRoomImage(upload ? s.room : null, s.design, 'after')
   const edit = usePhotoEdit(upload ? before : undefined, s.design)
-  const showcase = upload && before === SHOWCASE
   const retiled = useRetiled(s.design, showcase)
   const style = STYLES.find(x => x.id === s.style)!
   const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -55,7 +54,7 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
           </figure>
         ))}
       </section>
-      <p className="mt-2 text-xs text-ink-3">{upload ? (showcase ? 'Your floor and wall tiles laid into this photo; fixtures in the photo are unchanged.' : edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.') : 'Both images are 3D renders of the same demo room from the same camera; only the selected products differ.'}</p>
+      <p className="mt-2 text-xs text-ink-3">{showcase ? 'Your floor and wall tiles laid into this photo, under the same light; fixtures in the photo are unchanged.' : edit.url ? 'The redesign is an AI edit of your photo with these products; a visual guide, product shapes and sizes may differ slightly.' : 'The redesign is a 3D concept of the selected layout using these products, not an edit of your photo.'}</p>
 
       <section className="print-break mt-10">
         <h2 className="font-serif text-2xl">Selected products</h2>

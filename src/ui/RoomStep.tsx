@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react'
 import { ArrowRight, Check, ImagePlus, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { ROOMS } from '../lib/catalogue'
-import type { Room } from '../lib/catalogue'
-import { useRoomImage } from '../three/images'
 import { Img } from './common'
 import { SHOWCASE } from '../lib/retile'
 import type { Session } from '../App'
@@ -10,22 +8,6 @@ import type { Session } from '../App'
 const MAX = 5
 const SAMPLE_PHOTOS = [SHOWCASE, 'demo/sample-bathroom-3.webp', 'demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
 const MAX_MB = 15
-
-function DemoCard({ room, active, onClick }: { room: Room; active: boolean; onClick: () => void }) {
-  const img = useRoomImage(room, null, 'before')
-  return (
-    <button onClick={onClick} aria-pressed={active}
-      className={`card group overflow-hidden text-left transition ${active ? 'border-forest ring-2 ring-forest' : 'hover:border-ink-3'}`}>
-      <div className="relative aspect-[3/2] overflow-hidden"><Img src={img.url} alt={room.name} className="transition duration-500 group-hover:scale-[1.03]" />
-        {active && <span className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full bg-forest text-white"><Check size={16} /></span>}
-      </div>
-      <div className="p-4">
-        <div className="font-medium">{room.name}</div>
-        <div className="text-sm text-ink-3">{room.blurb} · {room.floorSqft} sq.ft</div>
-      </div>
-    </button>
-  )
-}
 
 function Photo({ src, i, replace, remove }: { src: string; i: number; replace: (f: File) => void; remove: () => void }) {
   const [loaded, setLoaded] = useState(false)
@@ -69,12 +51,26 @@ export default function RoomStep({ s, update, next, notify }: { s: Session; upda
       <h1 className="mt-2 font-serif text-3xl md:text-4xl">Which bathroom are we redesigning?</h1>
       <p className="mt-2 text-ink-2">Start instantly with a demo bathroom, or upload up to five photos of your own.</p>
 
-      <h2 className="mt-8 font-medium">Demo bathrooms <span className="text-ink-3">— one click to start</span></h2>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {ROOMS.map(r => (
-          <DemoCard key={r.id} room={r} active={s.source.kind === 'demo' && s.room.id === r.id}
-            onClick={() => update({ room: r, source: { kind: 'demo' } })} />
-        ))}
+      <h2 className="mt-8 font-medium">Demo bathroom <span className="text-ink-3">— one click to start</span></h2>
+      <div className={`card mt-3 grid overflow-hidden transition md:grid-cols-[1.4fr_1fr] ${s.source.kind === 'demo' ? 'border-forest ring-2 ring-forest' : ''}`}>
+        <button onClick={() => update({ source: { kind: 'demo' } })} aria-pressed={s.source.kind === 'demo'} className="group relative aspect-[3/2] overflow-hidden" aria-label="Use the demo bathroom">
+          <Img src={SHOWCASE} alt="Demo bathroom" className="transition duration-500 group-hover:scale-[1.02]" />
+          {s.source.kind === 'demo' && <span className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full bg-forest text-white"><Check size={16} /></span>}
+        </button>
+        <div className="flex flex-col justify-center gap-3 p-5">
+          <div>
+            <div className="font-medium">Your tiles in a real bathroom</div>
+            <p className="mt-1 text-sm text-ink-3">The floor and wall tiles you choose are laid into this photo. Pick the size closest to your bathroom; it sets tile quantities and prices.</p>
+          </div>
+          <div className="flex flex-col gap-2">
+            {ROOMS.map(r => (
+              <button key={r.id} onClick={() => update({ room: r, source: { kind: 'demo' } })} aria-pressed={s.source.kind === 'demo' && s.room.id === r.id}
+                className={`rounded-xl border px-3 py-2 text-left text-sm transition ${s.source.kind === 'demo' && s.room.id === r.id ? 'border-forest bg-forest text-white' : 'border-line bg-white hover:border-ink-3'}`}>
+                <b className="font-medium">{r.name}</b> <span className={s.source.kind === 'demo' && s.room.id === r.id ? 'text-white/75' : 'text-ink-3'}>· {r.floorSqft} sq.ft · {r.blurb}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <h2 className="mt-10 font-medium">Or upload your bathroom <span className="text-ink-3">— up to {MAX} angles</span></h2>
