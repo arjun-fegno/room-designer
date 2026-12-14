@@ -1,0 +1,73 @@
+import { useMemo } from 'react'
+import { ArrowRight, Camera, IndianRupee, Sparkles, Wand2 } from 'lucide-react'
+import { ROOMS, STYLES, inr } from '../lib/catalogue'
+import { makePlan } from '../lib/engine'
+import { useRoomImage } from '../three/images'
+import { BeforeAfter } from './common'
+import type { Saved } from '../App'
+
+export default function Home({ start, quickDemo, saved, open }: { start: () => void; quickDemo: () => void; saved: Saved[]; open: (d: Saved) => void }) {
+  // showcase: the ensuite in Classic Luxe at a premium budget (the ₹2L demo is one click away)
+  const room = ROOMS[2]
+  const HERO_BUDGET = 800000
+  const plan = useMemo(() => makePlan('premium', HERO_BUDGET, 'luxe', room, {}), [room])
+  const before = useRoomImage(room, null, 'before')
+  const after = useRoomImage(room, plan.design, 'after')
+
+  return (
+    <main className="mx-auto max-w-[1440px] px-4 pb-16 md:px-8">
+      <section className="grid items-center gap-10 py-10 lg:grid-cols-[1fr_1.25fr] lg:py-16">
+        <div className="fade-up">
+          <span className="label">AI Room Designer · prototype</span>
+          <h1 className="mt-4 font-serif text-4xl leading-[1.08] md:text-6xl">
+            Redesign your bathroom.<br /><span className="text-forest-2">Stay on budget.</span>
+          </h1>
+          <p className="mt-5 max-w-lg text-lg text-ink-2">
+            Pick your room, set a budget, and get three complete plans from a real catalogue — Roca, VitrA, Grohe, Toto, Gessi, Ispira and more — then see the redesign before you buy a single tile.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <button className="btn-primary px-7 py-3.5 text-base" onClick={start}>Start designing <ArrowRight size={18} /></button>
+            <button className="btn text-forest underline-offset-4 hover:underline" onClick={quickDemo}>Skip to the ₹2,00,000 demo</button>
+          </div>
+          <ol className="mt-10 grid max-w-lg grid-cols-3 gap-4 text-sm">
+            {[[Camera, 'Choose or upload your room'], [IndianRupee, 'Set budget & style'], [Wand2, 'Get plans & see the redesign']].map(([Icon, t], i) => {
+              const I = Icon as typeof Camera
+              return (
+                <li key={i} className="flex flex-col gap-2">
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-white text-forest shadow-sm"><I size={17} /></span>
+                  <span className="text-ink-2"><b className="text-ink">{i + 1}.</b> {t as string}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </div>
+        <div className="fade-up">
+          <div className="card overflow-hidden shadow-xl shadow-ink/5">
+            <div className="aspect-[3/2]">
+              <BeforeAfter before={before.url} after={after.url} beforeLabel="Before" afterLabel="Redesigned" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">
+              <span className="flex items-center gap-2 text-ink-2"><Sparkles size={15} className="text-brass" />{room.name} · Premium Look plan · {STYLES[2].name}</span>
+              <span><b>{inr(plan.total)}</b> <span className="text-ink-3">of {inr(HERO_BUDGET)}</span></span>
+            </div>
+          </div>
+          <p className="mt-2 text-center text-xs text-ink-3">Drag the slider · 3D render of a demo room using real catalogue products · indicative prices</p>
+        </div>
+      </section>
+
+      {saved.length > 0 && (
+        <section className="mt-4">
+          <h2 className="font-serif text-2xl">Your saved designs</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {saved.map(d => (
+              <button key={d.id} onClick={() => open(d)} className="card p-4 text-left transition hover:border-forest">
+                <div className="font-medium">{d.name}</div>
+                <div className="mt-1 text-sm text-ink-3">Budget {inr(d.budget)} · {STYLES.find(x => x.id === d.style)?.name}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  )
+}

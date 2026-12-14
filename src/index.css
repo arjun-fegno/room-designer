@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #f6f3ee;
+  --color-paper: #fbfaf7;
+  --color-line: #e4ded4;
+  --color-ink: #1c2321;
+  --color-ink-2: #4a524f;
+  --color-ink-3: #848b87;
+  --color-forest: #1f3a34;
+  --color-forest-2: #2c5047;
+  --color-brass: #b08d57;
+  --color-sand: #ece2d0;
+  --color-good: #2f7a55;
+  --color-bad: #b4442f;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-cream text-ink font-sans antialiased; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--color-brass); outline-offset: 2px; }
+
+@utility btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition active:scale-[.98]; }
+@utility btn-primary { @apply btn bg-forest text-white hover:bg-forest-2 shadow-sm; }
+@utility btn-ghost { @apply btn border border-line bg-white text-ink hover:border-ink-3; }
+@utility card { @apply rounded-2xl border border-line bg-white; }
+@utility chip { @apply rounded-full border px-3.5 py-1.5 text-sm transition; }
+@utility label { @apply text-[11px] font-semibold uppercase tracking-[.14em] text-ink-3; }
+
+@keyframes fadeUp { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+.fade-up { animation: fadeUp .35s ease both; }
+@keyframes shimmer { 0% { background-position: -400px 0 } 100% { background-position: 400px 0 } }
+.skeleton { background: linear-gradient(90deg, #efebe4 0, #f8f6f2 50%, #efebe4 100%); background-size: 800px 100%; animation: shimmer 1.3s linear infinite; }
+
+@media print {
+  .no-print { display: none !important; }
+  body { background: white; }
+  .print-break { break-inside: avoid; }
+}
