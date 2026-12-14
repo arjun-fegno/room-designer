@@ -1,4 +1,4 @@
-# ABC AI Room Designer — hackathon prototype
+# Room Designer — bathroom planner prototype
 
 Pick a bathroom, set a budget, get three ABC product plans that fit it, and see the room redesigned — before and after — with totals that update on every change.
 
@@ -55,3 +55,7 @@ src/lib/engine.ts       totals, plans, cheaper alternatives (+ engine.test.ts)
 src/three/              procedural textures, fixture models, room scene, snapshot renderer, 3D view
 src/ui/                 Home, RoomStep, BudgetStep, Studio, Summary
 ```
+
+## Deployment
+
+Pushes to `main` deploy automatically to Vercel (project `room-designer`, https://room-designer-chi.vercel.app). Build settings live in `vercel.json`.
