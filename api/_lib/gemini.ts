@@ -5,7 +5,9 @@ import { HttpError } from './http.ts'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
 export const geminiKey = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || ''
-const BRAIN_MODEL = () => process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+// measured: 3.5 Flash-Lite at minimal thinking ~3 s per turn vs ~12 s for 3.8 Flash, which matters for voice
+const BRAIN_MODEL = () => process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'
+const THINKING = () => process.env.GEMINI_THINKING || 'minimal'
 const VOICE_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite-tts'
 const VOICE = () => process.env.GEMINI_VOICE || 'Sulafat' // warm female-sounding voice; auto-detects Hindi/Malayalam
 
@@ -84,7 +86,7 @@ export async function geminiTurn(messages: Msg[]) {
     input,
     ...(prevId ? { previous_interaction_id: prevId } : {}),
     store: true, // conversation state lives with Gemini between turns
-    generation_config: { thinking_level: 'low', thinking_summaries: 'none' },
+    generation_config: { thinking_level: THINKING(), thinking_summaries: 'none' },
   })
 
   const content: Block[] = []

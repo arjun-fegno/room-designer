@@ -34,7 +34,7 @@ const planSummary = (p: Plan) => ({ plan: p.kind, name: PLAN_META[p.kind].name, 
 
 export function createExecutor(get: () => Session, set: (patch: Partial<Session>) => void, ui: AriaUI) {
   let lastPlans: Plan[] | null = null
-  return function execute(name: string, input: Record<string, unknown>): { result: unknown; error?: boolean } {
+  const execute = (name: string, input: Record<string, unknown>): { result: unknown; error?: boolean } => {
     const s = get()
     switch (name) {
       case 'update_design': {
@@ -67,6 +67,17 @@ export function createExecutor(get: () => Session, set: (patch: Partial<Session>
         set({ ...patch, design, picks })
         return { result: summary({ ...s, ...patch, design, picks }) }
       }
+      case 'redesign_room': {
+        const set1 = execute('update_design', { room: input.room ?? null, budget: input.budget ?? null, style: input.style ?? null, select: [], remove: [] })
+        if (set1.error) return set1
+        const plans = makePlans(get().budget, get().style, get().room, get().picks)
+        lastPlans = plans
+        const order: PlanKind[] = input.prefer === 'budget' ? ['budget', 'value'] : input.prefer === 'premium' ? ['premium', 'value', 'budget'] : ['value', 'budget', 'premium']
+        const pick = order.map(k => plans.find(p => p.kind === k)!).find(p => p.fits)
+        if (!pick) return { result: { fits: false, note: plans[0].note, cheapest_total: plans[0].total, budget: get().budget }, error: true }
+        set({ design: pick.design })
+        return { result: { applied_plan: PLAN_META[pick.kind].name, ...summary(get()) } }
+      }
       case 'make_plans': {
         lastPlans = makePlans(s.budget, s.style, s.room, s.picks)
         return { result: lastPlans.map(planSummary) }
@@ -90,6 +101,7 @@ export function createExecutor(get: () => Session, set: (patch: Partial<Session>
     }
     return { result: `Unknown tool ${name}`, error: true }
   }
+  return execute
 }
 
 export class OfflineError extends Error {}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, Loader2, MessageCircle, Phone, X } from 'lucide-react'
 import { inr } from '../lib/catalogue'
 import { lines, totals } from '../lib/engine'
@@ -16,6 +16,7 @@ export default function LeadForm({ s, req, close }: { s: Session; req: LeadReque
   const [consent, setConsent] = useState(false)
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'local'>('idle')
   const [error, setError] = useState('')
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [close])
   const t = totals(s.design, s.budget, s.room)
   const ls = lines(s.design, s.room)
   const digits = phone.replace(/[\s\-()+]/g, '').replace(/^91(?=\d{10}$)/, '')

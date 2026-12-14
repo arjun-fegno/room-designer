@@ -6,6 +6,22 @@ const CATS = ['floorTile', 'wallTile', 'toilet', 'basin', 'faucet', 'shower', 'b
 
 export const ARIA_TOOLS: Anthropic.Tool[] = [
   {
+    name: 'redesign_room',
+    description:
+      'One step for a complete design: sets room, budget and style (null = keep), runs the budget planner and applies the best plan of the preferred kind that fits. ' +
+      'Use this whenever the customer describes their bathroom or wants a fresh or overall different design. Returns the applied design with engine totals.',
+    strict: true,
+    input_schema: {
+      type: 'object', additionalProperties: false, required: ['room', 'budget', 'style', 'prefer'],
+      properties: {
+        room: { type: ['string', 'null'], enum: ['compact', 'family', 'ensuite', null] },
+        budget: { type: ['integer', 'null'], description: 'Total product budget in rupees' },
+        style: { type: ['string', 'null'], enum: ['modern', 'warm', 'luxe', null] },
+        prefer: { type: 'string', enum: ['budget', 'value', 'premium'], description: 'budget = cheapest, value = balanced (default), premium = best look within budget' },
+      },
+    },
+  },
+  {
     name: 'update_design',
     description:
       'Change the customer\'s design. Use it whenever the customer states or changes room size, budget, style, or wants specific products added, swapped or removed. ' +
@@ -68,4 +84,4 @@ export const ARIA_TOOLS: Anthropic.Tool[] = [
   },
 ]
 
-export type AriaToolName = 'update_design' | 'make_plans' | 'apply_plan' | 'request_contact' | 'open_ar'
+export type AriaToolName = 'redesign_room' | 'update_design' | 'make_plans' | 'apply_plan' | 'request_contact' | 'open_ar'

@@ -14,6 +14,7 @@ export const arLink = (design: Design) => {
 export default function ArQr({ design, close }: { design: Design; close: () => void }) {
   const link = arLink(design)
   const [qr, setQr] = useState('')
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [close])
   useEffect(() => { QRCode.toDataURL(link, { margin: 1, width: 520, color: { dark: '#1c2321', light: '#ffffff' } }).then(setQr) }, [link])
   const local = /^(localhost|127\.|192\.168\.|10\.|172\.)/.test(location.hostname)
   const empty = Object.keys(design).length === 0
