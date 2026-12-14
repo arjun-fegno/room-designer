@@ -5,6 +5,7 @@ import type { Category, Product } from '../lib/catalogue'
 import { PLAN_META, categoriesFor, lineCost, lines, makePlans, qty, savingSuggestions, totals } from '../lib/engine'
 import type { Design, Plan } from '../lib/engine'
 import { useRoomImage } from '../three/images'
+import { usePhotoEdit } from '../lib/photoEdit'
 import { BeforeAfter, Img, NoRender, ProductImg, RenderBoundary, RenderStatus, Tag } from './common'
 import { WEBGL } from '../three/snapshot'
 import { BudgetPicker } from './BudgetStep'
@@ -207,24 +208,29 @@ function Visual({ s, view, photoIdx, openCategory }: { s: Session; view: string;
   const after = useRoomImage(s.room, s.design, 'after')
   const upload = s.source.kind === 'upload'
   const before = upload ? (s.source as { photos: string[] }).photos[photoIdx] : render.url
+  const edit = usePhotoEdit(upload ? before : undefined, s.design)
   const beforeLabel = upload ? 'Your photo' : 'Before'
-  const afterLabel = upload ? 'Concept render · simulated' : 'After · your selection'
+  const afterLabel = !upload ? 'After · your selection' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
+  const afterUrl = edit.url ?? after.url
+  const pending = edit.pending || after.pending
+  const pendingLabel = edit.pending ? 'AI is redesigning your photo…' : undefined
   return (
-    <div className="aspect-[3/2] w-full bg-sand">
+    <div className="relative aspect-[3/2] w-full bg-sand">
       {view === '3d' ? (
         !WEBGL ? <NoRender /> : <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><RoomView3D room={s.room} design={s.design} onPick={openCategory} /></Suspense></RenderBoundary>
       ) : view === 'side' ? (
         <div className="grid h-full grid-cols-2 gap-1 bg-white">
-          {[[before, beforeLabel, 'bg-ink/75'], [after.url, afterLabel, 'bg-forest/90']].map(([src, l, c], i) => (
+          {[[before, beforeLabel, 'bg-ink/75'], [afterUrl, afterLabel, 'bg-forest/90']].map(([src, l, c], i) => (
             <div key={i} className="relative overflow-hidden"><Img src={src} alt={l!} />
               <span className={`absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-medium text-white ${c}`}>{l}</span>
-              {i === 1 && <RenderStatus pending={after.pending} />}
+              {i === 1 && <RenderStatus pending={pending} label={pendingLabel} />}
             </div>
           ))}
         </div>
       ) : (
-        <BeforeAfter before={before} after={after.url} beforeLabel={beforeLabel} afterLabel={afterLabel} pending={after.pending} />
+        <BeforeAfter before={before} after={afterUrl} beforeLabel={beforeLabel} afterLabel={afterLabel} pending={pending} pendingLabel={pendingLabel} />
       )}
+      {upload && edit.error && view !== '3d' && <span className="absolute bottom-3 right-3 max-w-[60%] rounded-full bg-white/90 px-3 py-1 text-[11px] text-ink-2 shadow-sm">Showing the 3D concept · {edit.error}</span>}
     </div>
   )
 }
@@ -235,7 +241,7 @@ function VisualCaption({ s, view, photoIdx, setPhotoIdx }: { s: Session; view: s
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-ink-3">
       <span className="max-w-2xl">
         {photos.length
-          ? <><b className="text-ink-2">Simulated:</b> the redesign is a 3D concept of the {s.room.name.toLowerCase()} layout using your selected products — it is not an edit of your photo.</>
+          ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>
           : view === '3d'
             ? <><b className="text-ink-2">Live 3D:</b> the room updates instantly as you change products. Click a fixture to swap it.</>
             : <><b className="text-ink-2">3D render:</b> same demo room, same camera — only the products you selected change. Categories you haven't chosen keep the existing fixture. Lighting, plants and décor are styling, not part of the estimate.</>}

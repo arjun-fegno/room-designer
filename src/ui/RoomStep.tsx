@@ -7,7 +7,7 @@ import { Img } from './common'
 import type { Session } from '../App'
 
 const MAX = 5
-const SAMPLE_PHOTOS = ['demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
+const SAMPLE_PHOTOS = ['demo/sample-bathroom-3.webp', 'demo/sample-bathroom-1.webp', 'demo/sample-bathroom-2.webp']
 const MAX_MB = 15
 
 function DemoCard({ room, active, onClick }: { room: Room; active: boolean; onClick: () => void }) {

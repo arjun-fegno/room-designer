@@ -115,3 +115,36 @@ export async function geminiSpeak(text: string) {
   for (const s of res.steps ?? []) for (const c of s.content ?? []) if (c.type === 'audio' && c.data) return { audio: Buffer.from(c.data, 'base64'), mime: c.mime_type || 'audio/wav' }
   throw new HttpError(502, 'No audio returned')
 }
+
+// Photo redesign: the customer's photo plus product reference photos in, the same room with those products out.
+const IMAGE_MODEL = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image'
+type Inline = { mime: string; data: string } // base64
+
+export async function geminiEditPhoto(photo: Inline, refs: (Inline & { label: string })[]) {
+  const parts: object[] = [{ inline_data: { mime_type: photo.mime, data: photo.data } }]
+  for (const r of refs) parts.push({ inline_data: { mime_type: r.mime, data: r.data } })
+  parts.push({
+    text:
+      'Image 1 is a photo of a real bathroom. Redesign it photorealistically by putting in these products, each shown in the reference image after it in order:\n' +
+      refs.map((r, i) => `- ${r.label} (reference image ${i + 2})`).join('\n') +
+      '\nKeep the exact same camera angle, room shape, window, door, light and everything not listed. ' +
+      'Tiles cover the floor or walls fully; each product replaces the existing one in its place, matching the reference in shape, colour and finish at realistic scale. ' +
+      'No text, no watermark, no people. Output one photo.',
+  })
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL()}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey() },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseModalities: ['IMAGE'] } }),
+  })
+  const data = await r.json().catch(() => ({})) as { error?: { message?: string }; candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[] }
+  if (!r.ok) {
+    console.error('Gemini image error', r.status, JSON.stringify(data).slice(0, 400))
+    if (r.status === 429 && /limit: 0/.test(data.error?.message ?? '')) throw new HttpError(402, 'AI photo editing needs billing turned on for the Gemini key')
+    if (r.status === 429) throw new HttpError(429, 'AI photo editing is busy, try again in a minute')
+    if (r.status === 401 || r.status === 403) throw new HttpError(503, 'Gemini key rejected')
+    throw new HttpError(502, 'AI photo editing is unavailable right now')
+  }
+  const img = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData
+  if (!img) throw new HttpError(502, 'The AI did not return a photo, please try again')
+  return { image: Buffer.from(img.data, 'base64'), mime: img.mimeType || 'image/png' }
+}

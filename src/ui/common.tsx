@@ -94,7 +94,7 @@ export function Tag({ children, tone = 'neutral' }: { children: React.ReactNode;
 }
 
 // Before/after drag slider. Works with mouse, touch and keyboard (native range input).
-export function BeforeAfter({ before, after, beforeLabel, afterLabel, pending }: { before?: string; after?: string; beforeLabel: string; afterLabel: string; pending?: boolean }) {
+export function BeforeAfter({ before, after, beforeLabel, afterLabel, pending, pendingLabel }: { before?: string; after?: string; beforeLabel: string; afterLabel: string; pending?: boolean; pendingLabel?: string }) {
   const [pos, setPos] = useState(50)
   return (
     <div className="relative h-full w-full select-none overflow-hidden bg-sand">
@@ -108,7 +108,7 @@ export function BeforeAfter({ before, after, beforeLabel, afterLabel, pending }:
       </div>
       <span className="absolute left-3 top-3 rounded-full bg-ink/75 px-3 py-1 text-xs font-medium text-white">{beforeLabel}</span>
       <span className="absolute right-3 top-3 rounded-full bg-forest/90 px-3 py-1 text-xs font-medium text-white">{afterLabel}</span>
-      <RenderStatus pending={pending} />
+      <RenderStatus pending={pending} label={pendingLabel} />
       <input type="range" min={0} max={100} value={pos} onChange={e => setPos(+e.target.value)} aria-label="Compare before and after"
         className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0" />
     </div>
@@ -116,11 +116,11 @@ export function BeforeAfter({ before, after, beforeLabel, afterLabel, pending }:
 }
 
 // Shown while a new render of the latest change is being produced.
-export function RenderStatus({ pending }: { pending?: boolean }) {
+export function RenderStatus({ pending, label = 'Updating render…' }: { pending?: boolean; label?: string }) {
   if (!pending) return null
   return (
     <span className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs text-ink-2 shadow-sm">
-      <Loader2 size={12} className="animate-spin" />Updating render…
+      <Loader2 size={12} className="animate-spin" />{label}
     </span>
   )
 }
