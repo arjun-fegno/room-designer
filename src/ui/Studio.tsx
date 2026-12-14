@@ -5,7 +5,7 @@ import type { Category, Product } from '../lib/catalogue'
 import { PLAN_META, categoriesFor, lineCost, lines, makePlans, qty, savingSuggestions, totals } from '../lib/engine'
 import type { Design, Plan } from '../lib/engine'
 import { useRoomImage } from '../three/images'
-import { usePhotoEdit } from '../lib/photoEdit'
+import { AI_PHOTO, usePhotoEdit } from '../lib/photoEdit'
 import { BeforeAfter, Img, NoRender, ProductImg, RenderBoundary, RenderStatus, Tag } from './common'
 import { WEBGL } from '../three/snapshot'
 import { BudgetPicker } from './BudgetStep'
@@ -241,7 +241,8 @@ function VisualCaption({ s, view, photoIdx, setPhotoIdx }: { s: Session; view: s
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-ink-3">
       <span className="max-w-2xl">
         {photos.length
-          ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>
+          ? AI_PHOTO ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>
+            : <><b className="text-ink-2">Simulated:</b> the redesign is a 3D concept of the {s.room.name.toLowerCase()} layout using your selected products — it is not an edit of your photo.</>
           : view === '3d'
             ? <><b className="text-ink-2">Live 3D:</b> the room updates instantly as you change products. Click a fixture to swap it.</>
             : <><b className="text-ink-2">3D render:</b> same demo room, same camera — only the products you selected change. Categories you haven't chosen keep the existing fixture. Lighting, plants and décor are styling, not part of the estimate.</>}

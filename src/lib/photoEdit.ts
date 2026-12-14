@@ -3,6 +3,8 @@ import type { Design } from './engine'
 
 // AI redesign of the customer's own photo (server: api/photo). One result per photo + product set, kept for the session.
 type Result = { url?: string; error?: string }
+// Off until the Gemini key has billing for image models; set VITE_AI_PHOTO=on (and redeploy) to turn it on.
+export const AI_PHOTO = import.meta.env.VITE_AI_PHOTO === 'on'
 const cache = new Map<string, Result>()
 const inflight = new Map<string, Promise<Result>>()
 let off = '' // set when the key can't edit photos at all (no billing / not configured), so we stop asking
@@ -37,7 +39,7 @@ function request(key: string, photo: string, items: string[]) {
 
 export function usePhotoEdit(photo: string | undefined, design: Design) {
   const items = Object.values(design).sort()
-  const key = photo && items.length ? photo + '|' + items.join(',') : ''
+  const key = AI_PHOTO && photo && items.length ? photo + '|' + items.join(',') : ''
   const [state, setState] = useState<Result & { pending: boolean }>({ pending: false })
   useEffect(() => {
     if (!key || !photo) return setState({ pending: false })
