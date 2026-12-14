@@ -7,11 +7,10 @@ import { BeforeAfter } from './common'
 import type { Saved } from '../App'
 
 export default function Home({ start, quickDemo, talk, saved, open }: { start: () => void; quickDemo: () => void; talk: () => void; saved: Saved[]; open: (d: Saved) => void }) {
-  // showcase: the ensuite in Classic Luxe at a premium budget (the ₹2L demo is one click away)
-  const room = ROOMS[2]
-  const HERO_BUDGET = 800000
-  const plan = useMemo(() => makePlan('premium', HERO_BUDGET, 'luxe', room, {}), [room])
-  const before = useRoomImage(room, null, 'before')
+  // showcase: a real bathroom photo, and the compact layout redesigned in Warm & Natural (the sample photo flow uses the same pair)
+  const room = ROOMS[0]
+  const HERO_BUDGET = 300000
+  const plan = useMemo(() => makePlan('premium', HERO_BUDGET, 'warm', room, {}), [room])
   const after = useRoomImage(room, plan.design, 'after')
 
   return (
@@ -45,14 +44,14 @@ export default function Home({ start, quickDemo, talk, saved, open }: { start: (
         <div className="fade-up">
           <div className="card overflow-hidden shadow-xl shadow-ink/5">
             <div className="aspect-[3/2]">
-              <BeforeAfter before={before.url} after={after.url} beforeLabel="Before" afterLabel="Redesigned" />
+              <BeforeAfter before="demo/sample-bathroom-3.webp" after={after.url} beforeLabel="Your bathroom today" afterLabel="Redesigned" pending={after.pending} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 text-sm">
-              <span className="flex items-center gap-2 text-ink-2"><Sparkles size={15} className="text-brass" />{room.name} · Premium Look plan · {STYLES[2].name}</span>
+              <span className="flex items-center gap-2 text-ink-2"><Sparkles size={15} className="text-brass" />{room.name} · Premium Look plan · {STYLES[1].name}</span>
               <span><b>{inr(plan.total)}</b> <span className="text-ink-3">of {inr(HERO_BUDGET)}</span></span>
             </div>
           </div>
-          <p className="mt-2 text-center text-xs text-ink-3">Drag the slider · 3D render of a demo room using real catalogue products · indicative prices</p>
+          <p className="mt-2 text-center text-xs text-ink-3">Drag the slider · before: a real photo · after: 3D concept render with real catalogue products · indicative prices</p>
         </div>
       </section>
 
