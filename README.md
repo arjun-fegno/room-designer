@@ -74,6 +74,6 @@ How Aria works: `api/aria.ts` sends the conversation to Gemini through the Inter
 
 Leads: `api/leads.ts` validates input, re-prices the design from catalogue ids on the server (browser prices are never trusted), scores how ready the lead is ("heat"), and stores it. The inbox needs the PIN because it shows phone numbers.
 
-AI photo editing (off unless `VITE_AI_PHOTO=on`) uses `GEMINI_IMAGE_API_KEY`, a separate key from a Google project with billing on (image models are not in the free tier); it falls back to `GEMINI_API_KEY`. Optional `GEMINI_IMAGE_MODEL`.
+AI photo editing (off unless both `VITE_AI_PHOTO=on` for the app and `AI_PHOTO=on` for the server; at most 20 photos per visitor and 300 for the whole site per day) uses `GEMINI_IMAGE_API_KEY`, a separate key from a Google project with billing on (image models are not in the free tier); it falls back to `GEMINI_API_KEY`. Optional `GEMINI_IMAGE_MODEL`.
 
 Local dev: put server-only keys in `.env.local` (git-ignored), e.g. `GEMINI_API_KEY=...`, then restart `npm run dev`; `npm run dev` serves `/api/*` through a small Vite bridge.

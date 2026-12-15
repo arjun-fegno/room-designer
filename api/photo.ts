@@ -4,12 +4,18 @@ import { join } from 'node:path'
 import { CATEGORIES, byId } from '../src/lib/catalogue.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { geminiEditPhoto, imageKey } from './_lib/gemini.ts'
+import { hit, limit } from './_lib/limit.ts'
+
+const PER_VISITOR_PER_DAY = 20, SITE_PER_DAY = 300 // each photo is billed (~₹3)
 
 const PHOTO = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/
 
 export async function POST(req: Request) {
   try {
-    if (!imageKey()) return json({ error: 'AI photo editing is not configured' }, 503)
+    // must be switched on for the server too, not only in the app, or anyone could spend the credit directly
+    if (process.env.AI_PHOTO !== 'on' || !imageKey()) return json({ error: 'AI photo editing is switched off' }, 503)
+    await limit(req, 'photo', PER_VISITOR_PER_DAY, 86_400, "You've made today's AI photos. Please come back tomorrow.")
+    if ((await hit('photo:site', 86_400)) > SITE_PER_DAY) throw new HttpError(429, "Today's AI photos are used up. Please come back tomorrow.")
     const b = (await readJson(req, 3_000_000)) as { photo?: unknown; items?: unknown }
     const m = typeof b.photo === 'string' ? PHOTO.exec(b.photo) : null
     if (!m) throw new HttpError(400, 'photo must be a JPEG, PNG or WebP data URL')

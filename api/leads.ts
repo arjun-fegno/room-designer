@@ -5,6 +5,7 @@ import { lines, totals } from '../src/lib/engine.ts'
 import type { Design } from '../src/lib/engine.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { addLead, listLeads, storeConfigured } from './_lib/store.ts'
+import { count, hit, limit, visitor } from './_lib/limit.ts'
 
 const SOURCES = ['aria', 'ar', 'quote'] as const
 const str = (v: unknown, min: number, max: number, field: string) => {
@@ -26,6 +27,7 @@ function heatOf(l: { source: string; visit: boolean; total: number; budget: numb
 export async function POST(req: Request) {
   try {
     if (!storeConfigured()) return json({ error: 'Lead storage is not set up yet' }, 503)
+    await limit(req, 'lead', 5, 3600, 'You have already sent your design. The showroom will be in touch soon.')
     const b = (await readJson(req, 20_000)) as Record<string, unknown>
     const name = str(b.name, 2, 80, 'name')
     const phone = String(b.phone ?? '').replace(/[\s\-()]/g, '')
@@ -65,9 +67,17 @@ export async function GET(req: Request) {
   try {
     const pin = process.env.INBOX_PIN || (process.env.VERCEL ? '' : '0000') // local dev default PIN 0000
     if (!pin) return json({ error: 'Set INBOX_PIN in the Vercel project to open the inbox' }, 503)
+    if (process.env.VERCEL && pin.length < 6) return json({ error: 'Set an inbox PIN of at least 6 digits in the Vercel project' }, 503)
+    // lock-outs stop the PIN being guessed: 5 wrong tries per visitor per 15 minutes, 50 across all visitors per hour
+    const ip = visitor(req)
+    if ((await count(`pin-fail:${ip}`)) >= 5) return json({ error: 'Too many wrong PINs. Please try again in 15 minutes.' }, 429)
+    if ((await count('pin-fail:site')) >= 50) return json({ error: 'The inbox is locked for an hour after too many wrong PINs.' }, 429)
     const given = Buffer.from(req.headers.get('x-inbox-pin') ?? '')
     const want = Buffer.from(pin)
-    if (given.length !== want.length || !timingSafeEqual(given, want)) return json({ error: 'Wrong PIN' }, 401)
+    if (given.length !== want.length || !timingSafeEqual(given, want)) {
+      await hit(`pin-fail:${ip}`, 900); await hit('pin-fail:site', 3600)
+      return json({ error: 'Wrong PIN' }, 401)
+    }
     if (!storeConfigured()) return json({ error: 'Lead storage is not set up yet', leads: [] }, 503)
     return json({ leads: await listLeads() })
   } catch (e) {

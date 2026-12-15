@@ -32,7 +32,7 @@ export default function Inbox() {
       const r = await fetch('api/leads', { headers: { 'x-inbox-pin': p } })
       const data = await r.json().catch(() => ({}))
       if (r.status === 401) { setError('Wrong PIN.'); setPin(''); try { sessionStorage.removeItem(PIN_KEY) } catch { /* ignore */ } ; return }
-      if (!r.ok) { setError(data.error || `Could not load leads (${r.status})`); return }
+      if (!r.ok) { setError(data.error || 'Could not load the leads. Please try again.'); return }
       setLeads(data.leads); try { sessionStorage.setItem(PIN_KEY, p) } catch { /* ignore */ }
     } catch { setError('No connection.') } finally { setLoading(false) }
   }

@@ -5,12 +5,14 @@ import { SYSTEM } from './_lib/aria-prompt.ts'
 import { ARIA_TOOLS } from '../src/aria/tools.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { geminiKey, geminiTurn } from './_lib/gemini.ts'
+import { limit } from './_lib/limit.ts'
 
 const client = new Anthropic() // reads ANTHROPIC_API_KEY from the server environment
 
 export async function POST(req: Request) {
   try {
     if (!geminiKey() && !process.env.ANTHROPIC_API_KEY) return json({ offline: true, error: 'AI key not configured' }, 503)
+    await limit(req, 'aria', 60, 600, 'Aria needs a short break. Please try again in a few minutes.')
     const body = (await readJson(req, 400_000)) as { messages?: unknown }
     const messages = body.messages
     if (!Array.isArray(messages) || messages.length === 0 || messages.length > 80) throw new HttpError(400, 'messages must be a non-empty array (max 80)')

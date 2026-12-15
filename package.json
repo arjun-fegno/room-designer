@@ -7,7 +7,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "test": "node --experimental-strip-types --no-warnings src/lib/engine.test.ts",
+    "test": "node --experimental-strip-types --no-warnings src/lib/engine.test.ts && node --experimental-strip-types --no-warnings api/limits.test.ts",
     "build:hosted": "vite build --mode hosted"
   },
   "dependencies": {
