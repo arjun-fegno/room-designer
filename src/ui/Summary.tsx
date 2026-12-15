@@ -35,7 +35,7 @@ export default function Summary({ s, back, save, restart, quote }: { s: Session;
 
       <header className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
         <div>
-          <span className="label">Room Designer · Design summary</span>
+          <span className="label">Interio AI · Design summary</span>
           <h1 className="mt-2 font-serif text-3xl md:text-4xl">{s.room.name}</h1>
           <p className="mt-1 text-ink-2">{style.name} · {s.room.floorSqft} sq.ft floor · {date}</p>
         </div>

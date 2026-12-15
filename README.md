@@ -1,4 +1,4 @@
-# Room Designer — bathroom planner prototype
+# Interio AI — AI interior design prototype (bathrooms first)
 
 Pick a bathroom, set a budget, get three ABC product plans that fit it, and see the room redesigned — before and after — with totals that update on every change.
 

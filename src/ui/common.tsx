@@ -8,9 +8,9 @@ import type { Product } from '../lib/catalogue'
 export function Logo() {
   return (
     <div className="flex items-center gap-2.5">
-      <div className="grid h-9 w-9 place-items-center rounded-xl bg-forest font-serif text-sm font-bold tracking-wide text-sand">RD</div>
+      <div className="grid h-9 w-9 place-items-center rounded-xl bg-forest font-serif text-sm font-bold tracking-wide text-sand">iA</div>
       <div className="leading-tight">
-        <div className="font-serif text-[17px] font-semibold">Room Designer</div>
+        <div className="font-serif text-[17px] font-semibold">Interio AI</div>
         <div className="text-[10px] uppercase tracking-[.18em] text-ink-3">Prototype</div>
       </div>
     </div>

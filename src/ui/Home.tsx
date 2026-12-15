@@ -17,7 +17,7 @@ export default function Home({ start, quickDemo, talk, saved, open }: { start: (
     <main className="mx-auto max-w-[1440px] px-4 pb-16 md:px-8">
       <section className="grid items-center gap-8 py-8 md:gap-10 md:py-12 lg:grid-cols-[1fr_1.25fr] lg:py-16">
         <div className="fade-up">
-          <span className="label">AI Room Designer · prototype</span>
+          <span className="label">Interio AI · prototype</span>
           <h1 className="mt-4 font-serif text-[2.5rem] leading-[1.05] sm:text-5xl lg:text-6xl">
             Redesign your bathroom.<br /><span className="text-forest-2">Stay on budget.</span>
           </h1>
