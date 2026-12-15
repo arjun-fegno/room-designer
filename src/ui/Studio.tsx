@@ -213,7 +213,7 @@ function Visual({ s, view, photoIdx, openCategory }: { s: Session; view: string;
   const edit = usePhotoEdit(upload ? before : undefined, s.design)
   const retiled = useRetiled(s.design, showcase)
   const beforeLabel = upload ? 'Your photo' : 'Before'
-  const afterLabel = showcase ? 'After · your products' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
+  const afterLabel = showcase ? 'After · your tiles' : edit.url ? 'AI redesign of your photo' : 'Concept render · simulated'
   const afterUrl = showcase ? retiled : edit.url ?? after.url
   const pending = edit.pending || after.pending
   const pendingLabel = edit.pending ? 'AI is redesigning your photo…' : undefined
@@ -244,7 +244,7 @@ function VisualCaption({ s, view, photoIdx, setPhotoIdx }: { s: Session; view: s
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-ink-3">
       <span className="max-w-2xl">
         {(photos[photoIdx] ?? SHOWCASE) === SHOWCASE && view !== '3d'
-          ? <><b className="text-ink-2">Your products, this room:</b> the floor and wall tiles you pick are laid into this photo in perspective, and your toilet, wash basin and tap are placed where the old ones stood. Bathtub, shower, cabinet and accessories show in 3D explore.</>
+          ? <><b className="text-ink-2">Your tiles, this room:</b> the floor and wall tiles you pick are laid into this photo in perspective, under the same light. Fixtures in the photo stay as they are; switch to 3D to see your toilet, basin and taps.</>
           : photos.length
           ? AI_PHOTO ? <><b className="text-ink-2">AI photo redesign:</b> Gemini redraws your photo with the products you select (takes about 10–20 seconds per change). It's a visual guide; product shapes and sizes may differ slightly. Without AI, the 3D concept of the {s.room.name.toLowerCase()} layout is shown.</>
             : <><b className="text-ink-2">Simulated:</b> the redesign is a 3D concept of the {s.room.name.toLowerCase()} layout using your selected products — it is not an edit of your photo.</>
