@@ -3,12 +3,17 @@ import { Check, Loader2, MessageCircle, Phone, X } from 'lucide-react'
 import { inr } from '../lib/catalogue'
 import { lines, totals } from '../lib/engine'
 import type { Session } from '../App'
+import type { HouseDesign, Plot } from '../house/house'
+import type { Style } from '../lib/catalogue'
+
+// A whole-home design: the server rebuilds the plan from the plot and prices it itself.
+export type HouseLead = { plot: Plot; budget: number; style: Style; design: HouseDesign; label: string; count: number; total: number }
 
 export type LeadRequest = { source: 'aria' | 'ar' | 'quote'; notes?: string; visit?: boolean }
 const SHOWROOM_WA = import.meta.env.VITE_SHOWROOM_WHATSAPP as string | undefined // e.g. 919895410410
 
 // Sends the design to the showroom as a lead. Phone numbers are only collected here, with explicit consent.
-export default function LeadForm({ s, req, close }: { s: Session; req: LeadRequest; close: () => void }) {
+export default function LeadForm({ s, house, req, close }: { s?: Session; house?: HouseLead; req: LeadRequest; close: () => void }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [prefer, setPrefer] = useState<'whatsapp' | 'call'>('whatsapp')
@@ -17,8 +22,9 @@ export default function LeadForm({ s, req, close }: { s: Session; req: LeadReque
   const [state, setState] = useState<'idle' | 'sending' | 'done' | 'local'>('idle')
   const [error, setError] = useState('')
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [close])
-  const t = totals(s.design, s.budget, s.room)
-  const ls = lines(s.design, s.room)
+  const total = house ? house.total : totals(s!.design, s!.budget, s!.room).total
+  const count = house ? house.count : lines(s!.design, s!.room).length
+  const label = house ? house.label : s!.room.name
   const digits = phone.replace(/[\s\-()+]/g, '').replace(/^91(?=\d{10}$)/, '')
   const phoneOk = /^[6-9]\d{9}$/.test(digits)
 
@@ -29,7 +35,8 @@ export default function LeadForm({ s, req, close }: { s: Session; req: LeadReque
     if (!consent) return setError('Please tick the box so the showroom may contact you.')
     setError(''); setState('sending')
     const lead = { name: name.trim(), phone: digits, prefer, visit, consent: true, source: req.source, notes: req.notes ?? '',
-      design: { room: s.room.id, budget: s.budget, style: s.style, items: Object.values(s.design) } }
+      ...(house ? { house: { plot: house.plot, budget: house.budget, style: house.style, design: house.design } }
+        : { design: { room: s!.room.id, budget: s!.budget, style: s!.style, items: Object.values(s!.design) } }) }
     try {
       const r = await fetch('api/leads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lead) })
       const data = await r.json().catch(() => ({}))
@@ -44,7 +51,7 @@ export default function LeadForm({ s, req, close }: { s: Session; req: LeadReque
     }
   }
 
-  const waText = encodeURIComponent(`Hi, I'm ${name.trim()}. I designed my ${s.room.name.toLowerCase()} (${ls.length} products, ${inr(t.total)}). Please share a quote.`)
+  const waText = encodeURIComponent(`Hi, I'm ${name.trim()}. I designed my ${label.toLowerCase()} (${count} products, ${inr(total)}). Please share a quote.`)
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="lead-title" className="fixed inset-0 z-[60] grid place-items-center bg-ink/50 p-4 backdrop-blur-sm" onClick={close}>
@@ -52,7 +59,7 @@ export default function LeadForm({ s, req, close }: { s: Session; req: LeadReque
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 id="lead-title" className="font-serif text-2xl">{state === 'done' || state === 'local' ? 'Sent to the showroom' : 'Send this design to my WhatsApp'}</h2>
-            <p className="mt-1 text-sm text-ink-3">{s.room.name} · {ls.length} products · {inr(t.total)} <span className="text-ink-3">(indicative)</span></p>
+            <p className="mt-1 text-sm text-ink-3">{label} · {count} products · {inr(total)} <span className="text-ink-3">(indicative)</span></p>
           </div>
           <button onClick={close} className="rounded-full p-1 text-ink-3 hover:bg-cream" aria-label="Close"><X size={18} /></button>
         </div>

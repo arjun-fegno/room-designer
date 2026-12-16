@@ -76,6 +76,12 @@ P = [
   ('roca-tempo-double-towel-rail-rose-gold', 'accessories', 'rail', None, 11800, 8, 9, ['warm', 'luxe']),
   ('roca-tempo-towel-rack-with-towel-rail-gold', 'accessories', 'rack', None, 13900, 8, 9, ['luxe', 'warm']),
   ('mirror-with-perimetral-led-lighting-and-demister-device-roca-a812342000', 'accessories', 'rect-led', None, 36500, 9, 9, ['luxe', 'modern']),
+  # Kitchen taps (whole-home planner)
+  ('altair-wall-mounted-sink-mixer-roca-matt-black', 'kitchenFaucet', 'wall', None, 6500, 6, 6, ['modern', 'warm']),
+  ('just-kitchen-mixer-tap-731378-gessi', 'kitchenFaucet', 'tall', None, 38000, 9, 8, ['modern']),
+  ('cary-kitchen-mixer-tap-731378-gessi', 'kitchenFaucet', 'tall', None, 42000, 9, 8, ['warm', 'luxe']),
+  ('oxygene-kitchen-mixer-tap-731378-gessi', 'kitchenFaucet', 'tall', None, 45000, 9, 9, ['warm', 'modern']),
+  ('incline-kitchen-mixer-tap-with-pull-out-spray-731378-gessi', 'kitchenFaucet', 'pull-out', None, 58000, 10, 9, ['modern', 'luxe']),
 ]
 
 # colours checked by eye against the product photos where the name doesn't say
@@ -86,6 +92,11 @@ OVERRIDE = {
   '1200mm-wall-hung-vanity-unit-over-countertop-washbasin': {'color': '#cfc6b3', 'accent': '#e9e2d4'},
   '1550mm-wall-hung-double-vanity-unit': {'color': '#cfc6b3', 'accent': '#e9e2d4'},
   'over-head-showerg-selection-300mm-1-mode-square-wall-mounted-bfg-toto-tbw08003abfg': {'color': '#c9b28a'},
+  # Gessi kitchen taps: chrome
+  'just-kitchen-mixer-tap-731378-gessi': {'color': '#c9ccd0'},
+  'cary-kitchen-mixer-tap-731378-gessi': {'color': '#c9ccd0'},
+  'oxygene-kitchen-mixer-tap-731378-gessi': {'color': '#c9ccd0'},
+  'incline-kitchen-mixer-tap-with-pull-out-spray-731378-gessi': {'color': '#c9ccd0'},
 }
 # Ispira tile photos are clean single-tile swatches: use them as the 3D texture.
 PHOTO_TEXTURE = 'ispira'

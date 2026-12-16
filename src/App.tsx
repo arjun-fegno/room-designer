@@ -13,7 +13,7 @@ import Aria from './ui/Aria'
 import LeadForm, { type LeadRequest } from './ui/LeadForm'
 import ArQr from './ui/ArQr'
 
-export type Screen = 'home' | 'room' | 'budget' | 'studio' | 'summary'
+export type Screen = 'home' | 'room' | 'budget' | 'studio' | 'summary' | 'house'
 export type Source = { kind: 'demo' } | { kind: 'upload'; photos: string[] }
 
 export type Session = {
@@ -34,6 +34,7 @@ const fresh = (): Session => ({ room: ROOMS[2], source: { kind: 'demo' }, budget
 const Prerender = lazy(() => import('./Prerender'))
 const ArPage = lazy(() => import('./ar/ArPage'))
 const Inbox = lazy(() => import('./ui/Inbox'))
+const HousePlanner = lazy(() => import('./house/HousePlanner'))
 
 export default function App() {
   const q = new URLSearchParams(location.search)
@@ -81,8 +82,9 @@ function Main() {
 
   return (
     <div className="min-h-screen">
-      <Header screen={screen} go={go} canJump={screen !== 'home'} />
-      {screen === 'home' && <Home start={() => go('room')} quickDemo={quickDemo} talk={talkToAria} saved={saved} open={open} />}
+      <Header screen={screen} go={go} canJump={screen !== 'home' && screen !== 'house'} />
+      {screen === 'home' && <Home start={() => go('room')} quickDemo={quickDemo} talk={talkToAria} wholeHome={() => go('house')} saved={saved} open={open} />}
+      {screen === 'house' && <Suspense fallback={<div className="skeleton m-8 h-96 rounded-2xl" />}><HousePlanner home={() => go('home')} notify={notify} /></Suspense>}
       {screen === 'room' && <RoomStep s={s} update={update} next={() => go('budget')} notify={notify} />}
       {screen === 'budget' && <BudgetStep s={s} update={update} back={() => go('room')} next={() => go('studio')} />}
       {screen === 'studio' && <Studio s={s} update={update} notify={notify} finish={() => go('summary')} quote={() => setLead({ source: 'quote' })} ar={openAr} />}

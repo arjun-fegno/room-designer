@@ -17,7 +17,7 @@ export const lineCost = (p: Product, room: Room) => p.price * qty(p, room)
 
 export const REQUIRED: Category[] = ['floorTile', 'wallTile', 'toilet', 'basin', 'faucet', 'shower']
 export const categoriesFor = (room: Room) =>
-  CATEGORIES.map(c => c.id).filter(c => c !== 'bathtub' || room.hasTub)
+  CATEGORIES.map(c => c.id).filter(c => c !== 'kitchenFaucet' && (c !== 'bathtub' || room.hasTub)) // kitchen taps belong to the whole-home planner
 
 export type Line = { category: Category; product: Product; qty: number; cost: number }
 
@@ -33,15 +33,15 @@ export function totals(design: Design, budget: number, room: Room) {
   return { total, remaining: budget - total, pct: budget > 0 ? (total / budget) * 100 : 0, over: total > budget }
 }
 
-const styleFit = (p: Product, s: Style) => (p.styles.includes(s) ? 1 : 0)
+export const styleFit = (p: Product, s: Style) => (p.styles.includes(s) ? 1 : 0)
 
-const SCORE: Record<PlanKind, (p: Product, s: Style) => number> = {
+export const SCORE: Record<PlanKind, (p: Product, s: Style) => number> = {
   budget: (p, s) => p.quality * 0.2 + styleFit(p, s),
   value: (p, s) => p.quality + p.looks + 2.5 * styleFit(p, s),
   premium: (p, s) => p.looks * 1.6 + p.quality * 0.6 + 4 * styleFit(p, s),
 }
 // Share of the budget each plan aims to spend at most.
-const CAP: Record<PlanKind, number> = { budget: 0.55, value: 0.8, premium: 1 }
+export const CAP: Record<PlanKind, number> = { budget: 0.55, value: 0.8, premium: 1 }
 
 export const PLAN_META: Record<PlanKind, { name: string; tagline: string }> = {
   budget: { name: 'Budget Friendly', tagline: 'Lowest cost, essentials done right' },

@@ -3,6 +3,8 @@ import { timingSafeEqual } from 'node:crypto'
 import { ROOMS, STYLES, byId } from '../src/lib/catalogue.ts'
 import { lines, totals } from '../src/lib/engine.ts'
 import type { Design } from '../src/lib/engine.ts'
+import { GROUPS, checkPlot, houseLines, houseTotals, planFor } from '../src/house/house.ts'
+import type { Bhk, Facing, HouseDesign } from '../src/house/house.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { addLead, listLeads, storeConfigured } from './_lib/store.ts'
 import { count, hit, limit, visitor } from './_lib/limit.ts'
@@ -38,6 +40,12 @@ export async function POST(req: Request) {
     const visit = b.visit === true
     const prefer = b.prefer === 'call' ? 'call' : 'whatsapp'
 
+    if (b.house && typeof b.house === 'object') {
+      const saved = houseLead(b.house as Record<string, unknown>, { name, phone, prefer, visit, source, notes })
+      await addLead(saved)
+      return json({ ok: true, id: saved.id })
+    }
+
     // Re-derive the design from catalogue ids: never trust prices sent by the browser.
     const d = (b.design ?? {}) as Record<string, unknown>
     const room = ROOMS.find(r => r.id === d.room) ?? ROOMS[1]
@@ -61,6 +69,34 @@ export async function POST(req: Request) {
   } catch (e) {
     return errorResponse(e)
   }
+}
+
+// Whole-home design: rebuild the floor plan from the plot and price every product from the catalogue.
+function houseLead(hb: Record<string, unknown>, who: { name: string; phone: string; prefer: string; visit: boolean; source: string; notes: string }) {
+  const pl = (hb.plot ?? {}) as Record<string, unknown>
+  const bedrooms = [2, 3, 4].includes(pl.bedrooms as number) ? (pl.bedrooms as Bhk) : null
+  if (!bedrooms) throw new HttpError(400, 'Choose 2, 3 or 4 bedrooms')
+  const plot = { widthFt: Number(pl.widthFt), depthFt: Number(pl.depthFt), facing: (['North', 'East', 'South', 'West'].includes(pl.facing as string) ? pl.facing : 'East') as Facing, bedrooms }
+  const bad = checkPlot(plot)
+  if (bad) throw new HttpError(400, bad)
+  const { plan, reason } = planFor(plot, bedrooms)
+  if (!plan) throw new HttpError(400, reason ?? 'That plan does not fit this plot')
+  const style = STYLES.find(s => s.id === hb.style)?.id ?? 'modern'
+  const budget = Math.min(Math.max(Math.round(Number(hb.budget) || 0), 50000), 100_000_000)
+  const raw = (hb.design ?? {}) as Record<string, Record<string, unknown>>
+  const design: HouseDesign = {}
+  for (const g of GROUPS) for (const c of g.cats) { // only known rooms and categories; houseLines drops ids from the wrong category
+    const id = raw?.[g.id]?.[c]
+    if (typeof id === 'string' && byId(id)) (design[g.id] ??= {})[c] = id
+  }
+  const ls = houseLines(plan, design)
+  const t = houseTotals(plan, design, budget)
+  const lead = {
+    id: crypto.randomUUID(), createdAt: new Date().toISOString(), ...who, phone: who.phone.slice(-10),
+    room: `${plan.name} home, ${plan.builtUpSqft} sq.ft (${plot.widthFt}×${plot.depthFt} ft plot)`, style, budget, total: t.total, over: t.over,
+    items: ls.map(l => ({ id: l.product.id, name: `${GROUPS.find(g => g.id === l.group)!.name}: ${l.product.name.trim()}`, brand: l.product.brand, qty: l.qty, cost: l.cost })),
+  }
+  return { ...lead, heat: Math.min(100, heatOf({ ...lead, items: ls.length }) + 15) } // a whole home is a bigger order
 }
 
 export async function GET(req: Request) {

@@ -1,0 +1,83 @@
+// Checks the whole-home planner: plot sizes, floor plans, quantities and budget plans. Run with `npm test`.
+import assert from 'node:assert/strict'
+import { byId, inCategory } from '../lib/catalogue.ts'
+import { GROUPS, SETBACK, checkPlot, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
+import type { Bhk, HousePlan, Plot } from './house.ts'
+
+const plot = (widthFt: number, depthFt: number, bedrooms: Bhk = 3): Plot => ({ widthFt, depthFt, facing: 'East', bedrooms })
+
+// Wrong plot sizes are refused with a message saying what to enter
+for (const [w, d] of [[0, 60], [40, 0], [-10, 60], [40, -5], [NaN, 60], [40, Infinity]]) assert.match(checkPlot(plot(w, d))!, /Enter the plot (width|depth) in feet/, `refused ${w}×${d}`)
+assert.match(checkPlot(plot(301, 60))!, /at most 300 ft/, 'absurdly wide plot refused')
+assert.equal(checkPlot(plot(40, 60)), null, 'normal plot accepted')
+assert.match(planFor(plot(0, 60), 3).reason!, /Enter the plot width/, 'plan refuses a bad plot')
+
+// Too small: a plot that leaves under 6 m after setbacks, and plots too small for 3 or 4 bedrooms
+assert.match(planFor(plot(20, 25), 2).reason!, /too narrow/, 'tiny plot')
+const small = plansFor(plot(30, 45))
+assert.ok(small[0].plan, '2 BHK fits a 30×45 ft plot')
+assert.ok(!small[2].plan && /Needs about 1400 sq.ft/.test(small[2].reason!), '4 BHK does not fit 30×45 ft')
+
+// A normal plot: every room sits inside the house, rooms do not overlap, house fits inside the setbacks
+for (const bhk of [2, 3, 4] as Bhk[]) {
+  const r = planFor(plot(45, 70), bhk)
+  assert.ok(r.plan, `${bhk} BHK fits 45×70 ft`)
+  const p = r.plan!
+  assert.equal(p.rooms.filter(x => x.type === 'bedroom').length, bhk, `${bhk} bedrooms`)
+  assert.ok(p.rooms.some(x => x.type === 'kitchen') && p.rooms.some(x => x.type === 'bath'), 'has kitchen and bathroom')
+  assert.ok(p.width <= 45 * 0.3048 - 2 * SETBACK.side + 0.01 && p.depth <= 70 * 0.3048 - SETBACK.front - SETBACK.rear + 0.01, 'inside setbacks')
+  for (const a of p.rooms) {
+    assert.ok(a.w > 0 && a.d > 0 && a.x >= 0 && a.y >= 0 && a.x + a.w <= p.width + 0.02 && a.y + a.d <= p.depth + 0.02, `${a.name} inside the house`)
+    for (const b of p.rooms) if (a !== b) assert.ok(a.x + a.w <= b.x + 0.02 || b.x + b.w <= a.x + 0.02 || a.y + a.d <= b.y + 0.02 || b.y + b.d <= a.y + 0.02, `${a.name} and ${b.name} do not overlap`)
+  }
+  assert.equal(new Set(p.rooms.map(x => x.id)).size, p.rooms.length, 'room ids unique')
+}
+// A very large plot keeps a sensible house size instead of a huge one
+const big = planFor(plot(200, 300), 3).plan!
+assert.ok(big.builtUpSqft <= 1400, `3 BHK on a huge plot stays about 1350 sq.ft (got ${big.builtUpSqft})`)
+
+const p3 = planFor(plot(45, 70), 3).plan as HousePlan
+
+// Quantities: tiles from areas with 10% wastage; fittings once per room of that kind
+const bath = needs(p3, 'bath'), kitchen = needs(p3, 'kitchen'), living = needs(p3, 'living')
+assert.equal(bath.count, 2, 'two bathrooms in the 3 BHK')
+assert.ok(bath.wall > bath.floor && kitchen.wall > 0 && living.wall === 0, 'wall tiles only in bathrooms and kitchen')
+const tile = inCategory('floorTile')[0], wc = inCategory('toilet')[0]
+assert.equal(qtyOf(tile, living), Math.ceil(living.floor * 1.1), 'floor tiles = area + 10%')
+assert.equal(qtyOf(wc, bath), 2, 'one toilet per bathroom')
+assert.equal(costOf(wc, bath), wc.price * 2, 'toilet cost × bathrooms')
+assert.equal(groupOf('bedroom'), 'living'); assert.equal(groupOf('bath'), 'bath'); assert.equal(groupOf('kitchen'), 'kitchen')
+
+// Lines only include products that belong to that group and category
+const tap = inCategory('kitchenFaucet')[0]
+const odd = houseLines(p3, { living: { toilet: wc.id, floorTile: tile.id }, kitchen: { kitchenFaucet: tap.id, floorTile: wc.id } })
+assert.ok(!odd.some(l => l.group === 'living' && l.category === 'toilet'), 'no toilet in living areas')
+assert.ok(!odd.some(l => l.group === 'kitchen' && l.category === 'floorTile'), 'a toilet given as a floor tile is ignored')
+assert.ok(odd.some(l => l.group === 'kitchen' && l.category === 'kitchenFaucet'), 'kitchen tap kept')
+assert.deepEqual(houseLines(p3, {}), [], 'empty design, no lines')
+assert.equal(houseTotals(p3, {}, 500000).total, 0, 'empty design costs nothing')
+
+// Budget plans: within budget, totals match the lines, every group gets its products, the same inputs give the same plans
+for (const budget of [500000, 800000, 1500000]) {
+  const plans = makeHousePlans(budget, 'warm', p3)
+  for (const pl of plans) {
+    assert.ok(pl.fits && pl.total <= budget, `${pl.kind} fits ₹${budget}`)
+    assert.equal(pl.total, houseTotals(p3, pl.design, budget).total, 'total equals the sum of the lines')
+    for (const g of GROUPS) for (const c of g.cats) assert.ok(byId(pl.design[g.id]![c]!)?.category === c, `${pl.kind}: ${g.id} has a ${c}`)
+  }
+  assert.ok(plans[0].total <= plans[1].total && plans[0].total <= plans[2].total, 'Budget Friendly is the cheapest plan')
+  assert.deepEqual(makeHousePlans(budget, 'warm', p3), plans, 'deterministic')
+}
+
+// Budget too small: says by how much, never claims to fit
+const tight = makeHousePlan('value', 10000, 'modern', p3)
+assert.ok(!tight.fits && tight.total > 10000 && /over budget/.test(tight.note!), 'tiny budget refused with the shortfall')
+assert.equal(makeHousePlan('value', 0, 'modern', p3).fits, false, 'zero budget never fits')
+
+// The customer's own pick is kept by every plan
+const pricey = [...inCategory('kitchenFaucet')].sort((a, b) => b.price - a.price)[0]
+for (const pl of makeHousePlans(800000, 'modern', p3, { kitchen: { kitchenFaucet: pricey.id } })) assert.equal(pl.design.kitchen!.kitchenFaucet, pricey.id, `${pl.kind} keeps the pick`)
+// a pick from the wrong category is ignored, not trusted
+assert.notEqual(makeHousePlan('value', 800000, 'modern', p3, { kitchen: { kitchenFaucet: wc.id } }).design.kitchen!.kitchenFaucet, wc.id, 'wrong-category pick ignored')
+
+console.log('house ok')

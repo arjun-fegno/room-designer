@@ -4,7 +4,7 @@ import data from './abc-catalogue.json' with { type: 'json' }
 
 export type Category =
   | 'floorTile' | 'wallTile' | 'toilet' | 'basin' | 'faucet'
-  | 'shower' | 'bathtub' | 'vanity' | 'accessories'
+  | 'shower' | 'bathtub' | 'vanity' | 'accessories' | 'kitchenFaucet'
 
 export type Style = 'modern' | 'warm' | 'luxe'
 
@@ -24,6 +24,7 @@ export const CATEGORIES: { id: Category; name: string; unit: 'sqft' | 'pc' }[] =
   { id: 'bathtub', name: 'Bathtubs', unit: 'pc' },
   { id: 'vanity', name: 'Cabinets & Furniture', unit: 'pc' },
   { id: 'accessories', name: 'Towel racks & Mirrors', unit: 'pc' },
+  { id: 'kitchenFaucet', name: 'Kitchen taps', unit: 'pc' },
 ]
 
 // Visual descriptor consumed by the 3D scene. Every product maps to exactly one look.
@@ -71,6 +72,7 @@ export const EXISTING: Record<Category, Visual | null> = {
   bathtub: { kind: 'alcove', color: '#eeeae0', size: 1.5 }, // only drawn when room.existingTub
   vanity: null,
   accessories: { kind: 'rect', color: '#b8bcc0' },
+  kitchenFaucet: null,
 }
 
 export type Room = {

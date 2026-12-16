@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
-import { ArrowRight, Camera, IndianRupee, Mic, PackageCheck, Scale, Smartphone, Sparkles, Wand2 } from 'lucide-react'
+import { ArrowRight, Camera, Home as HomeIcon, IndianRupee, Mic, PackageCheck, Scale, Smartphone, Sparkles, Wand2 } from 'lucide-react'
 import { ROOMS, STYLES, inr } from '../lib/catalogue'
 import { makePlan } from '../lib/engine'
 import { SHOWCASE, useRetiled } from '../lib/retile'
-import { BeforeAfter } from './common'
+import { BeforeAfter, Tag } from './common'
 import type { Saved } from '../App'
 
-export default function Home({ start, quickDemo, talk, saved, open }: { start: () => void; quickDemo: () => void; talk: () => void; saved: Saved[]; open: (d: Saved) => void }) {
+export default function Home({ start, quickDemo, talk, wholeHome, saved, open }: { start: () => void; quickDemo: () => void; talk: () => void; wholeHome: () => void; saved: Saved[]; open: (d: Saved) => void }) {
   // showcase: a real bathroom photo re-tiled with the Premium Look plan's floor and wall tiles
   const room = ROOMS[2]
   const HERO_BUDGET = 800000
@@ -29,6 +29,14 @@ export default function Home({ start, quickDemo, talk, saved, open }: { start: (
             <button className="btn-ghost py-3 text-base sm:px-6" onClick={start}>Design it myself <ArrowRight size={18} /></button>
             <button className="btn self-center px-2 text-forest underline-offset-4 hover:underline sm:self-auto" onClick={quickDemo}>Skip to the ₹2,00,000 demo</button>
           </div>
+          <button onClick={wholeHome} className="group mt-6 flex w-full max-w-lg items-center gap-4 rounded-2xl border border-brass/40 bg-gradient-to-r from-sand to-white p-4 text-left transition hover:border-brass hover:shadow-md">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-forest text-sand"><HomeIcon size={22} /></span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 font-medium">Building a new home? <Tag tone="brass">New</Tag></span>
+              <span className="block text-sm text-ink-2">Plot → floor plan → 3D home → tiles and fittings for every room, in one budget.</span>
+            </span>
+            <ArrowRight size={18} className="shrink-0 text-forest transition group-hover:translate-x-1" />
+          </button>
           <ol className="mt-10 grid max-w-lg grid-cols-3 gap-3 text-xs sm:gap-4 sm:text-sm">
             {[[Camera, 'Choose or upload your room'], [IndianRupee, 'Set budget & style'], [Wand2, 'Get plans & see the redesign']].map(([Icon, t], i) => {
               const I = Icon as typeof Camera

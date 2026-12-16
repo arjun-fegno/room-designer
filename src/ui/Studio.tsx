@@ -362,7 +362,7 @@ function Catalogue({ s, cat, setCat, choose, remove }: { s: Session; cat: Catego
             const fits = newTotal <= s.budget
             return (
               <div key={p.id} className={`fade-up flex flex-col overflow-hidden rounded-xl border bg-white ${selected ? 'border-forest ring-1 ring-forest' : 'border-line'}`}>
-                <div className="relative aspect-[3/2]"><ProductImg p={p} />
+                <div className="relative aspect-[3/2] overflow-hidden"><ProductImg p={p} />
                   {p.styles.includes(s.style) && <span className="absolute left-1.5 top-1.5"><Tag tone="brass">Your style</Tag></span>}
                 </div>
                 <div className="flex flex-1 flex-col p-2.5">
