@@ -138,6 +138,9 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
 /* ---------- 3. Design ---------- */
 function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: HousePlan; update: (p: Partial<HouseState>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; quote: () => void }) {
   const [sel, setSel] = useState<string | null>(null)
+  const [opened] = useState(() => Date.now())
+  // the click that chose the plan can land on the 3D view as it appears; ignore picks in its first moment
+  const pick = (id: string | null) => { if (Date.now() - opened > 600) setSel(id) }
   const [view, setView] = useState<'3d' | 'plan'>(WEBGL ? '3d' : 'plan')
   const [plans, setPlans] = useState<HousePlanResult[] | null>(null)
   const t = houseTotals(plan, h.design, h.budget)
@@ -172,7 +175,7 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
           </div>
           <div className="relative aspect-[4/3] w-full bg-sand lg:aspect-auto lg:h-[calc(100vh-230px)] lg:min-h-[480px]">
             {view === '3d'
-              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} design={h.design} selected={sel} onPick={setSel} /></Suspense></RenderBoundary>
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} design={h.design} selected={sel} onPick={pick} /></Suspense></RenderBoundary>
               : <PlanSvg plan={plan} selected={sel} onPick={setSel} className="h-full w-full p-4" />}
           </div>
         </div>

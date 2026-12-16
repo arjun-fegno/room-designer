@@ -1,8 +1,11 @@
 import { useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
+import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
+import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { Bowl, Faucet, Shower, Toilet } from '../three/fixtures'
 import * as THREE from 'three'
-import { byId } from '../lib/catalogue'
+import { EXISTING, byId } from '../lib/catalogue'
 import type { Visual } from '../lib/catalogue'
 import { tiledFor } from '../three/textures'
 import { groupOf } from './house'
@@ -21,7 +24,7 @@ function Tiled({ v, w, h, fallback }: { v?: Visual; w: number; h: number; fallba
 }
 
 function Box({ p, s, c, r = 0.6, m = 0 }: { p: [number, number, number]; s: [number, number, number]; c: string; r?: number; m?: number }) {
-  return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><meshStandardMaterial color={c} roughness={r} metalness={m} /></mesh>
+  return <RoundedBox args={s} radius={Math.min(0.04, ...s.map(v => v / 2.2))} smoothness={3} position={p} castShadow receiveShadow><meshStandardMaterial color={c} roughness={r} metalness={m} /></RoundedBox>
 }
 
 // Room name as a pill drawn into a texture (kept inside the 3D scene: no extra DOM to clean up on leaving).
@@ -78,25 +81,25 @@ function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) {
         <Box p={[0, 0.92, -d / 2 + 0.3]} s={[w - 0.2, 0.04, 0.62]} c="#1f2322" r={0.3} />
         <Box p={[-w / 2 + 0.3, 0.45, 0]} s={[0.6, 0.9, d - 1.2]} c="#3f4a46" />
         <Box p={[0.3, 0.94, -d / 2 + 0.3]} s={[0.7, 0.02, 0.42]} c="#9aa0a2" r={0.2} m={0.8} />
-        <Box p={[0.3, 1.1, -d / 2 + 0.08]} s={[0.05, 0.36, 0.05]} c={tap?.color ?? '#c9ccd0'} r={0.25} m={0.9} />
-        <Box p={[0.3, 1.27, -d / 2 + 0.2]} s={[0.04, 0.04, 0.26]} c={tap?.color ?? '#c9ccd0'} r={0.25} m={0.9} />
+        <group position={[0.3, 0.94, -d / 2 + 0.12]} scale={1.15}><Faucet key={tap?.color} v={tap ?? { kind: 'tall', color: '#c9ccd0' }} /></group>
       </group>
     }
     case 'bath': {
-      const wc = vis(design.bath?.toilet), basin = vis(design.bath?.basin), tap = vis(design.bath?.faucet), shower = vis(design.bath?.shower)
-      const hung = wc && ['wallhung', 'smart'].includes(wc.kind)
+      // the bathroom studio's product models: each toilet, basin, tap and shower keeps its own shape and finish
+      const wc = vis(design.bath?.toilet) ?? EXISTING.toilet!, basin = vis(design.bath?.basin) ?? EXISTING.basin!
+      const tap = vis(design.bath?.faucet) ?? EXISTING.faucet!, shower = vis(design.bath?.shower) ?? EXISTING.shower!
+      const back = -d / 2 + T / 2
+      const pedestal = basin.kind === 'pedestal'
       return <group>
-        <group position={[-w / 2 + 0.45, 0, -d / 2 + 0.4]}>
-          <Box p={[0, hung ? 0.42 : 0.2, 0.05]} s={[0.38, hung ? 0.3 : 0.4, 0.55]} c={wc?.color ?? '#eeeae0'} r={0.25} />
-          {!hung && <Box p={[0, 0.6, -0.2]} s={[0.4, 0.4, 0.16]} c={wc?.color ?? '#eeeae0'} r={0.25} />}
+        <group position={[-w / 2 + 0.5, 0, back]}><Toilet key={design.bath?.toilet} v={wc} /></group>
+        <group position={[w / 2 - 0.45, 0, back]}>
+          {!pedestal && <Box p={[0, 0.8, 0.24]} s={[0.7, 0.06, 0.48]} c="#2a2b2c" r={0.35} />}
+          <group position={[0, pedestal ? 0.72 : 0.83, 0.26]}><Bowl key={design.bath?.basin} v={basin} /></group>
+          {pedestal && <mesh position={[0, 0.36, 0.22]} castShadow><cylinderGeometry args={[0.08, 0.11, 0.72, 24]} /><meshPhysicalMaterial color={basin.color} roughness={0.25} clearcoat={0.5} /></mesh>}
+          <group position={[0, pedestal ? 0.86 : 0.83, 0.06]}><Faucet key={design.bath?.faucet} v={tap} /></group>
         </group>
-        <group position={[w / 2 - 0.4, 0, -d / 2 + 0.3]}>
-          <Box p={[0, 0.85, 0]} s={[0.5, 0.15, 0.4]} c={basin?.color ?? '#eeeae0'} r={0.25} />
-          <Box p={[0, 1.0, -0.15]} s={[0.04, 0.18, 0.04]} c={tap?.color ?? '#b8bcc0'} r={0.25} m={0.9} />
-          {basin?.kind === 'pedestal' && <Box p={[0, 0.4, 0]} s={[0.18, 0.8, 0.18]} c={basin.color} r={0.25} />}
-        </group>
-        <Box p={[0, 1.45, -d / 2 + 0.25]} s={[0.25, 0.03, 0.25]} c={shower?.color ?? '#b8bcc0'} r={0.25} m={0.9} />
-        <Box p={[0, 0.01, -d / 2 + 0.45]} s={[Math.min(0.9, m - 0.2), 0.02, 0.8]} c="#ffffff" r={0.1} />
+        <group position={[0, 0, back]} scale={[1, 0.72, 1]}><Shower key={design.bath?.shower} v={shower} /></group>
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, -d / 2 + 0.6]}><planeGeometry args={[Math.min(1, m - 0.3), 0.9]} /><meshStandardMaterial color="#1f2322" transparent opacity={0.12} /></mesh>
       </group>
     }
     case 'sitout':
@@ -111,8 +114,9 @@ function Room({ r, plan, design, selected, onPick }: { r: HouseRoom; plan: House
   const floor = vis(design[g]?.floorTile)
   const wall = g === 'bath' || g === 'kitchen' ? vis(design[g]?.wallTile) : undefined
   const cx = r.x + r.w / 2 - plan.width / 2, cz = plan.depth / 2 - (r.y + r.d / 2)
+  // each room's walls sit just inside its own outline, so two rooms never draw a wall in the same place (no flicker)
   const walls: [number, number, number, number][] = [ // x, z, length, rotation
-    [0, -r.d / 2, r.w, 0], [0, r.d / 2, r.w, 0], [-r.w / 2, 0, r.d, Math.PI / 2], [r.w / 2, 0, r.d, Math.PI / 2],
+    [0, -r.d / 2 + T / 2, r.w, 0], [0, r.d / 2 - T / 2, r.w, 0], [-r.w / 2 + T / 2, 0, r.d - 2 * T, Math.PI / 2], [r.w / 2 - T / 2, 0, r.d - 2 * T, Math.PI / 2],
   ]
   return (
     <group position={[cx, 0, cz]}>
@@ -121,10 +125,10 @@ function Room({ r, plan, design, selected, onPick }: { r: HouseRoom; plan: House
         <planeGeometry args={[r.w, r.d]} />
         <Tiled v={floor} w={r.w} h={r.d} fallback={ROOM_FILL[r.type]} />
       </mesh>
-      {selected && <mesh rotation-x={-Math.PI / 2} position-y={0.012}><planeGeometry args={[r.w - 0.05, r.d - 0.05]} /><meshBasicMaterial color="#b08d57" transparent opacity={0.22} /></mesh>}
+      {selected && <mesh rotation-x={-Math.PI / 2} position-y={0.012}><planeGeometry args={[r.w - 2 * T, r.d - 2 * T]} /><meshBasicMaterial color="#b08d57" transparent opacity={0.18} polygonOffset polygonOffsetFactor={-2} /></mesh>}
       {walls.map(([x, z, len, rot], i) => (
         <mesh key={i} position={[x, WALL_H / 2, z]} rotation-y={rot} castShadow receiveShadow>
-          <boxGeometry args={[len + T, WALL_H, T]} />
+          <boxGeometry args={[len, WALL_H, T]} />
           <Tiled v={wall} w={len} h={WALL_H} fallback={PAINT} />
         </mesh>
       ))}
@@ -163,16 +167,27 @@ function Rig({ plan, selected }: { plan: HousePlan; selected: string | null }) {
 export default function HouseView3D({ plan, design, selected, onPick }: { plan: HousePlan; design: HouseDesign; selected: string | null; onPick: (id: string | null) => void }) {
   const span = Math.max(plan.width, plan.depth)
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ position: [0, span * 1.15, span * 1.2], fov: 45 }} onPointerMissed={() => onPick(null)}>
+    <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false }} camera={{ position: [0, span * 1.15, span * 1.2], fov: 45 }} onPointerMissed={() => onPick(null)}>
       <color attach="background" args={['#e9e4da']} />
-      <hemisphereLight args={['#fffaf0', '#a89f90', 0.9]} />
+      <SoftShadows size={18} samples={12} focus={0.6} />
+      <hemisphereLight args={['#fffaf0', '#a89f90', 0.55]} />
+      <Environment resolution={128} frames={1} environmentIntensity={0.7}>
+        <Lightformer form="rect" intensity={1.4} color="#fff6e8" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} />
+        <Lightformer form="rect" intensity={0.8} color="#ffe2b8" position={[-6, 3, 2]} rotation-y={Math.PI / 2} scale={[6, 4, 1]} />
+        <Lightformer form="rect" intensity={0.5} color="#eef2f5" position={[6, 3, -2]} rotation-y={-Math.PI / 2} scale={[6, 4, 1]} />
+      </Environment>
       <directionalLight position={[span * 0.6, span * 1.2, span * 0.4]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow><planeGeometry args={[span * 4, span * 4]} /><meshStandardMaterial color="#9fb08a" roughness={1} /></mesh>
-      <mesh position={[0, -0.1, 0]} receiveShadow><boxGeometry args={[plan.width + 0.6, 0.2, plan.depth + 0.6]} /><meshStandardMaterial color="#d6cfc2" /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.08} receiveShadow><planeGeometry args={[span * 4, span * 4]} /><meshStandardMaterial color="#9fb08a" roughness={1} /></mesh>
+      <mesh position={[0, -0.05, 0]} receiveShadow><boxGeometry args={[plan.width + 0.6, 0.06, plan.depth + 0.6]} /><meshStandardMaterial color="#d6cfc2" /></mesh>
       {plan.rooms.map(r => <Room key={r.id} r={r} plan={plan} design={design} selected={selected === r.id} onPick={onPick} />)}
       <OrbitControls makeDefault enablePan={false} minDistance={2.5} maxDistance={span * 2.2} maxPolarAngle={1.35} />
       <Rig plan={plan} selected={selected} />
+      <EffectComposer multisampling={0}>
+        <N8AO aoRadius={0.5} intensity={2} distanceFalloff={0.6} halfRes />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <SMAA />
+      </EffectComposer>
     </Canvas>
   )
 }
