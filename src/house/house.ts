@@ -263,3 +263,80 @@ export function reachable(plan: HousePlan, ops = openings(plan)) {
 }
 
 export const ftIn = (m: number) => { const t = Math.round(m * 39.3701); return t % 12 ? `${Math.floor(t / 12)}'-${t % 12}"` : `${t / 12}'` }
+
+/* ---------- Walkthrough ---------- */
+export type Waypoint = { x: number; y: number; floor: 0 | 1; room: string; stop: boolean; look?: { x: number; y: number } }
+const centre = (r: HouseRoom) => ({ x: r.x + r.w / 2, y: r.y + r.d / 2 })
+
+// Rooms next to each other through a door (and the two staircases, joined by the stairs).
+function doorGraph(plan: HousePlan, ops: Opening[]) {
+  const g = new Map<string, { to: string; at?: Opening }[]>()
+  const add = (a: string, b: string, at?: Opening) => { (g.get(a) ?? g.set(a, []).get(a)!).push({ to: b, at }) }
+  for (const d of ops) if (d.kind === 'door') { add(d.rooms[0], d.rooms[1], d); add(d.rooms[1], d.rooms[0], d) }
+  const st = plan.rooms.filter(r => r.type === 'stairs')
+  if (st.length === 2) { add(st[0].id, st[1].id); add(st[1].id, st[0].id) }
+  return g
+}
+
+// A guided walk: in at the front door, through every room in the order you would meet them, upstairs last.
+// Passages and staircases are walked through, not stopped in.
+export function tour(plan: HousePlan, ops = openings(plan)): Waypoint[] {
+  const g = doorGraph(plan, ops)
+  const byId = new Map(plan.rooms.map(r => [r.id, r]))
+  const start = ops.find(o => o.kind === 'entrance')!
+  const startRoom = byId.get(start.rooms[0])!
+  // visiting order: breadth-first from the entrance, ground floor before first floor
+  const order: string[] = []
+  const seen = new Set([startRoom.id])
+  for (let q = [startRoom.id]; q.length;) {
+    const id = q.shift()!
+    order.push(id)
+    const next = (g.get(id) ?? []).map(e => e.to).filter(t => !seen.has(t))
+      .sort((a, b) => byId.get(a)!.floor - byId.get(b)!.floor)
+    for (const t of next) { seen.add(t); q.push(t) }
+  }
+  order.sort((a, b) => byId.get(a)!.floor - byId.get(b)!.floor) // stable: keeps breadth-first order within a floor
+  const stops = order.filter(id => !['passage', 'stairs'].includes(byId.get(id)!.type))
+  // shortest door-to-door route between two rooms
+  const route = (from: string, to: string) => {
+    const prev = new Map<string, { from: string; at?: Opening }>([[from, { from }]])
+    for (let q = [from]; q.length && !prev.has(to);) {
+      const id = q.shift()!
+      for (const e of g.get(id) ?? []) if (!prev.has(e.to)) { prev.set(e.to, { from: id, at: e.at }); q.push(e.to) }
+    }
+    const hops: { room: string; from: string; at?: Opening }[] = []
+    for (let id = to; id !== from; id = prev.get(id)!.from) hops.unshift({ room: id, from: prev.get(id)!.from, at: prev.get(id)!.at })
+    return hops
+  }
+  const pts: Waypoint[] = [{ x: start.x, y: -1.5, floor: 0, room: startRoom.id, stop: false }, { ...centre(startRoom), floor: 0, room: startRoom.id, stop: true }]
+  let here = startRoom.id
+  for (const id of stops.slice(1)) {
+    for (const h of route(here, id)) {
+      const r = byId.get(h.room)!
+      if (h.at) {
+        // walk up to the doorway square-on, through it, and a step into the next room
+        const d = h.at, side = (room: HouseRoom) => (d.axis === 'x' ? Math.sign(centre(room).y - d.y) : Math.sign(centre(room).x - d.x))
+        const off = (room: HouseRoom, k: number) => (d.axis === 'x' ? { x: d.x, y: d.y + side(room) * k } : { x: d.x + side(room) * k, y: d.y })
+        const before = byId.get(h.from)!, step = Math.min(0.6, Math.min(before.w, before.d, r.w, r.d) / 2 - 0.1)
+        pts.push({ ...off(before, step), floor: r.floor, room: h.from, stop: false })
+        pts.push({ x: d.x, y: d.y, floor: r.floor, room: h.room, stop: false })
+        pts.push({ ...off(r, step), floor: r.floor, room: h.room, stop: false })
+      }
+      else pts.push({ ...centre(r), floor: r.floor, room: h.room, stop: false }) // up the stairs: same spot, next floor
+      if (h.room !== id) pts.push({ ...centre(r), floor: r.floor, room: h.room, stop: false })
+    }
+    // stop just inside the door you came in by and look across the room, the way a photographer frames it
+    const target = byId.get(id)!, last = pts[pts.length - 1]
+    if (last.room === id && !last.stop) Object.assign(last, { stop: true, look: centre(target) })
+    else pts.push({ ...centre(target), floor: target.floor, room: id, stop: true })
+    here = id
+  }
+  return pts
+}
+
+// Free walking: you can stand anywhere inside a room (away from its walls) or in a doorway.
+export function canStand(plan: HousePlan, floor: 0 | 1, x: number, y: number, ops = openings(plan), margin = 0.3) {
+  if (plan.rooms.some(r => r.floor === floor && x > r.x + margin && x < r.x + r.w - margin && y > r.y + margin && y < r.y + r.d - margin)) return true
+  return ops.some(o => o.floor === floor && (o.kind === 'door' || o.kind === 'entrance') &&
+    (o.axis === 'x' ? Math.abs(x - o.x) < o.width / 2 - 0.1 && Math.abs(y - o.y) < margin + 0.1 : Math.abs(y - o.y) < o.width / 2 - 0.1 && Math.abs(x - o.x) < margin + 0.1))
+}

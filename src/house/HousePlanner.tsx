@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, ArrowRight, Box, Building2, Check, Home as HomeIcon, LayoutGrid, Loader2, MessageCircle, Minus, Plus, Repeat, Sparkles, Wand2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Box, Building2, Check, Footprints, Home as HomeIcon, LayoutGrid, Loader2, MessageCircle, Minus, Plus, Repeat, Sparkles, Wand2 } from 'lucide-react'
 import { PRICE_NOTE, STYLES, inCategory, inr } from '../lib/catalogue'
 import type { Category, Product, Style } from '../lib/catalogue'
 import { PLAN_META } from '../lib/engine'
@@ -12,6 +12,7 @@ import { PlanFloors } from './PlanSvg'
 
 const HouseView3D = lazy(() => import('./HouseView3D'))
 const HouseExterior3D = lazy(() => import('./HouseExterior3D'))
+const HouseWalk3D = lazy(() => import('./HouseWalk3D'))
 const BUDGETS = [400000, 600000, 1000000]
 const unitPrice = (p: Product) => (p.category === 'floorTile' || p.category === 'wallTile' ? `${inr(p.price)}/sq.ft` : inr(p.price))
 
@@ -149,7 +150,7 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
   const [opened] = useState(() => Date.now())
   // the click that chose the plan can land on the 3D view as it appears; ignore picks in its first moment
   const pick = (id: string | null) => { if (Date.now() - opened > 600) setSel(id) }
-  const [view, setView] = useState<'3d' | 'plan' | 'outside'>(WEBGL ? '3d' : 'plan')
+  const [view, setView] = useState<'3d' | 'plan' | 'outside' | 'walk'>(WEBGL ? '3d' : 'plan')
   const [plans, setPlans] = useState<HousePlanResult[] | null>(null)
   const t = houseTotals(plan, h.design, h.budget)
   const room = plan.rooms.find(r => r.id === sel)
@@ -175,7 +176,8 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2.5">
-            <div className="flex gap-1" role="tablist">
+            <div className="flex flex-wrap gap-1" role="tablist">
+              {WEBGL && <button role="tab" aria-selected={view === 'walk'} onClick={() => setView('walk')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === 'walk' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><Footprints size={15} />Walkthrough</button>}
               {WEBGL && <button role="tab" aria-selected={view === 'outside'} onClick={() => setView('outside')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === 'outside' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><Building2 size={15} />Outside</button>}
               {WEBGL && <button role="tab" aria-selected={view === '3d'} onClick={() => setView('3d')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === '3d' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><Box size={15} />Inside</button>}
               <button role="tab" aria-selected={view === 'plan'} onClick={() => setView('plan')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === 'plan' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><LayoutGrid size={15} />Floor plan</button>
@@ -185,10 +187,12 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
                 {(['Ground', 'First'] as const).map((l, f) => <button key={l} role="radio" aria-checked={floor === f} onClick={() => { setFloor(f as 0 | 1); setSelRaw(null) }} className={`rounded-full px-3 py-1 ${floor === f ? 'bg-forest text-white' : 'text-ink-2'}`}>{l} floor</button>)}
               </div>
             )}
-            <span className="hidden text-xs text-ink-3 sm:inline">{view === 'outside' ? 'Drag to walk around your home' : sel ? 'Click outside the house to see it all' : 'Click a room to design it'}</span>
+            <span className="hidden text-xs text-ink-3 sm:inline">{view === 'walk' ? 'Walk through every room' : view === 'outside' ? 'Drag to walk around your home' : sel ? 'Click outside the house to see it all' : 'Click a room to design it'}</span>
           </div>
           <div className="relative aspect-[4/3] w-full bg-sand lg:aspect-auto lg:h-[calc(100vh-230px)] lg:min-h-[480px]">
-            {view === 'outside'
+            {view === 'walk'
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseWalk3D plan={plan} design={h.design} /></Suspense></RenderBoundary>
+              : view === 'outside'
               ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseExterior3D plan={plan} plot={h.plot} /></Suspense></RenderBoundary>
               : view === '3d'
               ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} floor={floor} design={h.design} selected={sel} onPick={pick} /></Suspense></RenderBoundary>

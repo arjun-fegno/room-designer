@@ -1,7 +1,7 @@
 // Checks the whole-home planner: plot sizes, floor plans, quantities and budget plans. Run with `npm test`.
 import assert from 'node:assert/strict'
 import { byId, inCategory } from '../lib/catalogue.ts'
-import { GROUPS, SETBACK, checkPlot, ftIn, openings, reachable, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
+import { GROUPS, SETBACK, canStand, checkPlot, ftIn, openings, reachable, tour, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
 import type { Bhk, HousePlan, Plot } from './house.ts'
 
 const plot = (widthFt: number, depthFt: number, bedrooms: Bhk = 3, floors: 1 | 2 = 1): Plot => ({ widthFt, depthFt, facing: 'East', bedrooms, floors })
@@ -122,6 +122,42 @@ assert.match(planFor(plot(25, 40, 4, 2), 4).reason!, /over two floors/, '4 BHK t
 assert.equal(planFor({ ...plot(45, 70, 3), floors: 3 as never }, 3).plan!.floors, 1, 'odd floor count falls back to one floor')
 // small plots get smaller setbacks, so the house is wider than with the normal ones
 assert.ok(g1.width > 25 * 0.3048 - 2 * SETBACK.side, 'small plot uses the smaller side setbacks')
+
+// Walkthrough: the guided tour stops once in every room, starts at the front, and never walks through a wall
+for (const floors of [1, 2] as const) for (const [w, d] of [[25, 40], [40, 60], [60, 80]]) for (const bhk of [2, 3, 4] as Bhk[]) {
+  const p = planFor(plot(w, d, bhk, floors), bhk).plan
+  if (!p) continue
+  const t = tour(p)
+  const label = `${floors} floor ${w}×${d} ${bhk} BHK`
+  const stops = t.filter(x => x.stop).map(x => x.room)
+  const visit = p.rooms.filter(r => r.type !== 'passage' && r.type !== 'stairs').map(r => r.id)
+  assert.deepEqual([...stops].sort(), [...visit].sort(), `${label}: tour stops in every room once`)
+  assert.equal(p.rooms.find(r => r.id === stops[0])!.type, 'sitout', `${label}: tour starts at the sit-out`)
+  assert.ok(t[0].y < 0, `${label}: tour starts outside, in front of the house`)
+  let floorChanges = 0
+  for (let i = 2; i < t.length; i++) {
+    const a = t[i - 1], b = t[i]
+    if (a.floor !== b.floor) { // only on the stairs, straight up
+      floorChanges++
+      assert.ok(p.rooms.find(r => r.id === b.room)!.type === 'stairs' && a.x === b.x && a.y === b.y, `${label}: floors change only on the stairs`)
+      continue
+    }
+    for (let k = 0; k <= 20; k++) {
+      const x = a.x + (b.x - a.x) * k / 20, y = a.y + (b.y - a.y) * k / 20
+      assert.ok(canStand(p, a.floor, x, y, undefined, 0.05), `${label}: step ${i} (${a.room}→${b.room}) stays inside rooms and doorways`)
+    }
+  }
+  assert.equal(floorChanges, floors === 2 ? 1 : 0, `${label}: goes upstairs once`)
+}
+// Free walking: inside a room is fine, inside a wall is not, a doorway is
+const pw = planFor(plot(40, 60, 3), 3).plan!
+const bed = pw.rooms.find(r => r.type === 'bedroom')!
+assert.ok(canStand(pw, 0, bed.x + bed.w / 2, bed.y + bed.d / 2), 'can stand in the middle of a bedroom')
+assert.ok(!canStand(pw, 0, bed.x + bed.w, bed.y + bed.d / 2 + 0.05) || openings(pw).some(o => o.rooms.includes(bed.id) && Math.abs(o.y - (bed.y + bed.d / 2)) < o.width), 'cannot stand inside a wall')
+assert.ok(!canStand(pw, 0, -1, -1), 'cannot walk outside the house')
+assert.ok(!canStand(pw, 1, bed.x + bed.w / 2, bed.y + bed.d / 2), 'no first floor on a single-floor home')
+const door = openings(pw).find(o => o.kind === 'door' && o.rooms.includes(bed.id))!
+assert.ok(canStand(pw, 0, door.x, door.y), 'can stand in a doorway')
 
 // Sizes are shown in feet and inches
 assert.equal(ftIn(3.048), "10'"); assert.equal(ftIn(3.81), `12'-6"`); assert.equal(ftIn(0.3048), "1'")

@@ -18,7 +18,7 @@ const PAINT = '#f2ede4'
 
 const vis = (id?: string): Visual | undefined => (id ? byId(id)?.visual : undefined)
 
-function Tiled({ v, w, h, fallback }: { v?: Visual; w: number; h: number; fallback: string }) {
+export function Tiled({ v, w, h, fallback }: { v?: Visual; w: number; h: number; fallback: string }) {
   const map = useMemo(() => (v ? tiledFor(v, w, h) : null), [v, w, h])
   return <meshStandardMaterial map={map} bumpMap={map?.userData.relief} bumpScale={0.6} color={map ? '#ffffff' : fallback} roughness={0.55} />
 }
@@ -48,7 +48,7 @@ function Label({ text, active, onClick }: { text: string; active: boolean; onCli
 }
 
 // Simple furniture so each room reads at a glance; bathroom and kitchen fittings take the chosen products' colours.
-function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) {
+export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) {
   const { w, d } = r
   const m = Math.min(w, d)
   switch (r.type) {
