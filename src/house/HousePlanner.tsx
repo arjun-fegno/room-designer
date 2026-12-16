@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Box, Building2, Check, Footprints, Home as HomeIcon, LayoutGrid, Loader2, MessageCircle, Minus, Plus, Repeat, Sparkles, Wand2 } from 'lucide-react'
 import { PRICE_NOTE, STYLES, inCategory, inr } from '../lib/catalogue'
 import type { Category, Product, Style } from '../lib/catalogue'
@@ -6,6 +6,10 @@ import { PLAN_META } from '../lib/engine'
 import { WEBGL } from '../three/snapshot'
 import { ProductImg, RenderBoundary, Tag } from '../ui/common'
 import LeadForm from '../ui/LeadForm'
+import Aria from '../ui/Aria'
+import type { Brain } from '../ui/Aria'
+import { createHouseExecutor, houseOffline, houseState } from './houseAgent'
+import type { HouseState, HouseView } from './houseAgent'
 import { GROUPS, catName, checkPlot, costOf, groupOf, houseLines, houseTotals, makeHousePlans, needs, plansFor, qtyOf } from './house'
 import type { Bhk, Facing, Floors, Group, HouseDesign, HousePlan, HousePlanResult, Plot } from './house'
 import { PlanFloors } from './PlanSvg'
@@ -16,28 +20,79 @@ const HouseWalk3D = lazy(() => import('./HouseWalk3D'))
 const BUDGETS = [400000, 600000, 1000000]
 const unitPrice = (p: Product) => (p.category === 'floorTile' || p.category === 'wallTile' ? `${inr(p.price)}/sq.ft` : inr(p.price))
 
-export type HouseState = { plot: Plot; budget: number; style: Style; plan: HousePlan | null; design: HouseDesign }
+export type { HouseState }
 export const freshHouse = (): HouseState => ({ plot: { widthFt: 40, depthFt: 60, facing: 'East', bedrooms: 3, floors: 1 }, budget: 600000, style: 'modern', plan: null, design: {} })
+
+type Step = 'aria' | 'plot' | 'plans' | 'design' | 'quote'
+const ARIA_SUGGEST = ['40 by 60 feet plot, 3 BHK, single floor, 6 lakh', '5 cents, two floors, 4 bedrooms, 10 lakh, warm style', '25 x 40 plot, G+1, 3 BHK', 'Show me the outside', 'Walk me through the house', 'Make it more premium']
 
 export default function HousePlanner({ home, notify }: { home: () => void; notify: (t: string, tone?: 'good' | 'bad') => void }) {
   const [h, setH] = useState<HouseState>(freshHouse)
-  const [step, setStep] = useState<'plot' | 'plans' | 'design' | 'quote'>('plot')
-  const go = (s: typeof step) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const [step, setStep] = useState<Step>('aria') // Aria is the first screen; the form is one click away
+  const [view, setView] = useState<HouseView>(WEBGL ? 'outside' : 'plan')
+  const [lead, setLead] = useState<{ summary: string; visit: boolean } | null>(null)
+  const [ariaOpen, setAriaOpen] = useState(true)
+  const go = (s: Step) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const update = (p: Partial<HouseState>) => setH(x => ({ ...x, ...p }))
+
+  // Aria works on the live state (refs, so tool calls in one reply see each other's changes)
+  const hRef = useRef(h); hRef.current = h
+  const stepRef = useRef(step); stepRef.current = step
+  const viewRef = useRef(view); viewRef.current = view
+  const brain = useMemo<Brain>(() => {
+    const execute = createHouseExecutor(() => hRef.current, next => { hRef.current = next; setH(next) }, {
+      go: s => { stepRef.current = s; go(s) }, view: v => { viewRef.current = WEBGL ? v : 'plan'; setView(viewRef.current) }, contact: (summary, visit) => setLead({ summary, visit }),
+    })
+    return {
+      mode: 'house', execute, role: 'AI home designer', look: 'Show Aria my plot',
+      state: () => houseState(hRef.current, stepRef.current, viewRef.current),
+      offline: q => houseOffline(q, hRef.current, execute),
+      greeting: "Hi, I'm Aria, your home designer. Tell me about your plot (size in feet or cents), how many bedrooms, single or two floors, and your budget for tiles and fittings. I'll draw the plan, show you the house and fill every room. Talk to me or type.",
+      suggest: ARIA_SUGGEST,
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   return (
     <main className="mx-auto max-w-[1440px] px-4 pb-24 pt-6 md:px-8">
       <Steps step={step} go={go} hasPlan={!!h.plan} />
-      {step === 'plot' && <PlotStep h={h} update={update} back={home} next={() => go('plans')} />}
-      {step === 'plans' && <PlansStep h={h} update={update} back={() => go('plot')} next={() => go('design')} />}
-      {step === 'design' && h.plan && <DesignStep h={h} plan={h.plan} update={update} notify={notify} quote={() => go('quote')} />}
-      {step === 'quote' && h.plan && <QuoteStep h={h} plan={h.plan} back={() => go('design')} restart={() => { setH(freshHouse()); go('plot') }} />}
+      <div className={step === 'aria' ? 'grid gap-5 lg:grid-cols-[420px_minmax(0,1fr)]' : ''}>
+        <Aria brain={brain} inline={step === 'aria'} open={ariaOpen} setOpen={setAriaOpen} />
+        {step === 'aria' && <AriaPreview h={h} form={() => go('plot')} design={() => go('design')} />}
+        {step === 'plot' && <PlotStep h={h} update={update} back={() => go('aria')} next={() => go('plans')} />}
+        {step === 'plans' && <PlansStep h={h} update={update} back={() => go('plot')} next={() => go('design')} />}
+        {step === 'design' && h.plan && <DesignStep h={h} plan={h.plan} update={update} notify={notify} quote={() => go('quote')} view={view} setView={setView} />}
+        {step === 'quote' && h.plan && <QuoteStep h={h} plan={h.plan} back={() => go('design')} restart={() => { setH(freshHouse()); go('aria') }} lead={lead} setLead={setLead} />}
+      </div>
+      {step === 'aria' && <p className="mt-4 text-center text-sm text-ink-3"><button onClick={home} className="underline-offset-4 hover:underline">Back to home</button></p>}
     </main>
   )
 }
 
-const STEP_LIST = [['plot', 'Your plot'], ['plans', 'Floor plan'], ['design', 'Design every room'], ['quote', 'Quote']] as const
-function Steps({ step, go, hasPlan }: { step: string; go: (s: 'plot' | 'plans' | 'design' | 'quote') => void; hasPlan: boolean }) {
-  const idx = STEP_LIST.findIndex(s => s[0] === step)
+// Beside Aria on the first screen: the plan appears here as soon as she draws it.
+function AriaPreview({ h, form, design }: { h: HouseState; form: () => void; design: () => void }) {
+  return (
+    <section className="card flex min-h-[420px] flex-col overflow-hidden">
+      {h.plan ? <>
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3"><h2 className="font-serif text-xl">{h.plan.name} · {h.plan.builtUpSqft.toLocaleString('en-IN')} sq.ft</h2><button className="btn-primary px-4 py-2 text-sm" onClick={design}>Open my home <ArrowRight size={15} /></button></div>
+        <PlanFloors plan={h.plan} className={`flex-1 p-4 ${h.plan.floors === 2 ? 'sm:grid-cols-2' : ''}`} />
+      </> : (
+        <div className="grid flex-1 place-items-center p-8 text-center">
+          <div className="max-w-md">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-forest text-sand"><HomeIcon size={30} /></span>
+            <h1 className="mt-4 font-serif text-3xl">Plan your whole home with Aria</h1>
+            <p className="mt-2 text-ink-2">Say your plot size, bedrooms, floors and budget. Aria draws the floor plan, builds the house in 3D, fills every room with tiles and fittings within your budget, and walks you through it. Change anything by asking, in English, Hindi or Malayalam.</p>
+            <button className="btn-ghost mt-5" onClick={form}>Or fill in the details yourself</button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+const STEP_LIST = [['aria', 'Talk to Aria'], ['plans', 'Floor plan'], ['design', 'Design every room'], ['quote', 'Quote']] as const
+function Steps({ step, go, hasPlan }: { step: string; go: (s: Step) => void; hasPlan: boolean }) {
+  const idx = STEP_LIST.findIndex(s => s[0] === (step === 'plot' ? 'aria' : step))
   return (
     <nav aria-label="Whole-home steps" className="mb-6 flex flex-wrap items-center gap-1.5 text-sm">
       <span className="mr-2 flex items-center gap-1.5 font-medium text-forest"><HomeIcon size={16} />Whole home</span>
@@ -143,7 +198,7 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
 }
 
 /* ---------- 3. Design ---------- */
-function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: HousePlan; update: (p: Partial<HouseState>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; quote: () => void }) {
+function DesignStep({ h, plan, update, notify, quote, view, setView }: { h: HouseState; plan: HousePlan; update: (p: Partial<HouseState>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; quote: () => void; view: HouseView; setView: (v: HouseView) => void }) {
   const [sel, setSelRaw] = useState<string | null>(null)
   const [floor, setFloor] = useState<0 | 1>(0)
   const [cat, setCat] = useState<Category | null>(null) // the product clicked in 3D opens straight on its list
@@ -151,7 +206,6 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
   const [opened] = useState(() => Date.now())
   // the click that chose the plan can land on the 3D view as it appears; ignore picks in its first moment
   const pick = (id: string | null) => { if (Date.now() - opened > 600) setSel(id) }
-  const [view, setView] = useState<'3d' | 'plan' | 'outside' | 'walk'>(WEBGL ? '3d' : 'plan')
   const [plans, setPlans] = useState<HousePlanResult[] | null>(null)
   const t = houseTotals(plan, h.design, h.budget)
   const room = plan.rooms.find(r => r.id === sel)
@@ -306,8 +360,7 @@ function RoomPanel({ h, plan, roomId, first, close, setProduct }: { h: HouseStat
 }
 
 /* ---------- 4. Quote ---------- */
-function QuoteStep({ h, plan, back, restart }: { h: HouseState; plan: HousePlan; back: () => void; restart: () => void }) {
-  const [lead, setLead] = useState(false)
+function QuoteStep({ h, plan, back, restart, lead, setLead }: { h: HouseState; plan: HousePlan; back: () => void; restart: () => void; lead: { summary: string; visit: boolean } | null; setLead: (l: { summary: string; visit: boolean } | null) => void }) {
   const ls = houseLines(plan, h.design)
   const t = houseTotals(plan, h.design, h.budget)
   return (
@@ -316,7 +369,7 @@ function QuoteStep({ h, plan, back, restart }: { h: HouseState; plan: HousePlan;
         <button className="btn-ghost self-start" onClick={back}><ArrowLeft size={16} />Back to design</button>
         <div className="grid grid-cols-2 gap-2 sm:flex">
           <button className="btn-ghost" onClick={restart}>New home</button>
-          <button className="btn-primary" onClick={() => setLead(true)} disabled={!ls.length}><MessageCircle size={16} />Get my quote on WhatsApp</button>
+          <button className="btn-primary" onClick={() => setLead({ summary: '', visit: false })} disabled={!ls.length}><MessageCircle size={16} />Get my quote on WhatsApp</button>
         </div>
       </div>
       <header className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
@@ -354,7 +407,7 @@ function QuoteStep({ h, plan, back, restart }: { h: HouseState; plan: HousePlan;
           <p className="text-xs text-ink-3">Concept floor plan, not for construction; an architect prepares the approved plan. {PRICE_NOTE}. Excludes labour, plumbing, electrical work and delivery. Tile quantities include 10% wastage.</p>
         </div>
       </div>
-      {lead && <LeadForm house={{ plot: h.plot, budget: h.budget, style: h.style, design: h.design, label: `${plan.name} home`, count: ls.length, total: t.total }} req={{ source: 'quote' }} close={() => setLead(false)} />}
+      {lead && <LeadForm house={{ plot: h.plot, budget: h.budget, style: h.style, design: h.design, label: `${plan.name} home`, count: ls.length, total: t.total }} req={{ source: lead.summary ? 'aria' : 'quote', notes: lead.summary, visit: lead.visit }} close={() => setLead(null)} />}
     </section>
   )
 }

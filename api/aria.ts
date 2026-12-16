@@ -1,8 +1,9 @@
 // Aria's brain: one model turn per request. Gemini if GEMINI_API_KEY is set, else Claude if ANTHROPIC_API_KEY is set,
 // else 503 (the browser then uses its offline brain). The browser owns the conversation and runs the tools.
 import Anthropic from '@anthropic-ai/sdk'
-import { SYSTEM } from './_lib/aria-prompt.ts'
+import { HOUSE_SYSTEM, SYSTEM } from './_lib/aria-prompt.ts'
 import { ARIA_TOOLS } from '../src/aria/tools.ts'
+import { HOUSE_TOOLS } from '../src/aria/houseTools.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { geminiKey, geminiTurn } from './_lib/gemini.ts'
 import { limit } from './_lib/limit.ts'
@@ -14,8 +15,10 @@ export async function POST(req: Request) {
   try {
     if (!geminiKey() && !process.env.ANTHROPIC_API_KEY) return json({ offline: true, error: 'AI key not configured' }, 503)
     await limit(req, 'aria', 60, 600, 'Aria needs a short break. Please try again in a few minutes.')
-    const body = (await readJson(req, 400_000)) as { messages?: unknown }
+    const body = (await readJson(req, 400_000)) as { messages?: unknown; mode?: unknown }
     const messages = body.messages
+    // which Aria: the whole-home planner or the bathroom studio (anything else is the bathroom)
+    const [system, tools] = body.mode === 'house' ? [HOUSE_SYSTEM, HOUSE_TOOLS] : [SYSTEM, ARIA_TOOLS]
     if (!Array.isArray(messages) || messages.length === 0 || messages.length > 80) throw new HttpError(400, 'messages must be a non-empty array (max 80)')
     let pictures = 0
     for (const m of messages) {
@@ -33,7 +36,7 @@ export async function POST(req: Request) {
     }
 
     if (geminiKey()) {
-      try { return json(await geminiTurn(messages)) }
+      try { return json(await geminiTurn(messages, system, tools)) }
       catch (e) { if (e instanceof HttpError && e.status === 503) return json({ offline: true, error: e.message }, 503); throw e }
     }
 
@@ -45,8 +48,8 @@ export async function POST(req: Request) {
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default', // on a safety decline, the API re-runs the turn on a fallback model
       output_config: { effort: 'low' }, // voice replies: keep latency down
-      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
-      tools: ARIA_TOOLS,
+      system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+      tools,
       messages: messages as Anthropic.Beta.BetaMessageParam[],
     })
     return json({ content: response.content, stop_reason: response.stop_reason, provider: 'claude' })

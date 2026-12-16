@@ -52,4 +52,24 @@ await refused([user(text('hi'), { type: 'image', source: { type: 'url', media_ty
 const big = await ask([user(text('hi'), picture('image/jpeg', 'A'.repeat(500_000)))])
 assert.equal(big.status, 413, 'an oversized picture is refused')
 
+// Which Aria: mode "house" gets the whole-home tools and instructions, anything else the bathroom ones
+const toolNames = () => ((sent as unknown as { tools: { name: string }[] }).tools ?? []).map(t => t.name)
+const sys = () => (sent as unknown as { system_instruction: string }).system_instruction
+const askMode = (mode: unknown) => { _resetForTests(); sent = null; return aria(new Request('http://local/api/aria', { method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': '1.2.3.4' }, body: JSON.stringify({ messages: [user(text('hi'))], mode }) })) }
+assert.equal((await askMode('house')).status, 200)
+assert.ok(toolNames().includes('choose_plan') && !toolNames().includes('redesign_room') && /plan a new home/.test(sys()), 'house mode: whole-home tools and instructions')
+for (const m of [undefined, 'bath', 'admin', 42]) {
+  await askMode(m)
+  assert.ok(toolNames().includes('redesign_room') && !toolNames().includes('choose_plan'), `mode ${String(m)}: bathroom Aria`)
+}
+
+// Gemini briefly overloaded (503): tried again, twice; other errors are not retried
+const realFetch = globalThis.fetch
+let calls = 0
+const answer = (statuses: number[]) => { calls = 0; globalThis.fetch = (async () => { const st = statuses[Math.min(calls++, statuses.length - 1)]; return st === 200 ? new Response(JSON.stringify({ id: 'i', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'ok' }] }] }), { status: 200 }) : new Response(JSON.stringify({ error: { message: 'busy' } }), { status: st }) }) as typeof fetch }
+answer([503, 200]); assert.equal((await askMode('house')).status, 200, 'recovers after one busy reply'); assert.equal(calls, 2)
+answer([503, 503, 503]); assert.equal((await askMode('house')).status, 502, 'gives up after three busy replies'); assert.equal(calls, 3)
+answer([500]); assert.equal((await askMode('house')).status, 502, 'a server error is not retried'); assert.equal(calls, 1)
+globalThis.fetch = realFetch
+
 console.log('aria pictures ok')

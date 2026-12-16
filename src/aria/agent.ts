@@ -108,12 +108,14 @@ export class OfflineError extends Error {}
 
 // One customer utterance -> Claude turns + tool runs until Claude stops calling tools. Returns what Aria says.
 // `picture`: a JPEG data URL from the video call camera, sent with this message only.
-export async function talk(history: Msg[], userText: string, s: Session, execute: ReturnType<typeof createExecutor>, onProvider?: (p: string) => void, picture?: string, language?: string): Promise<string> {
+// `state`: what is on screen now, as text; `mode`: 'house' for the whole-home planner's Aria.
+export type Execute = (name: string, input: Record<string, unknown>) => { result: unknown; error?: boolean }
+export async function talk(history: Msg[], userText: string, state: string, execute: Execute, onProvider?: (p: string) => void, picture?: string, language?: string, mode?: 'house'): Promise<string> {
   // earlier camera pictures are replaced by a note, so each request carries at most one picture and stays small
   for (const m of history) if (Array.isArray(m.content)) m.content = m.content.map(b => (b.type === 'image' ? { type: 'text' as const, text: '[camera picture shown earlier]' } : b)) as typeof m.content
   const pic = picture?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)
   history.push({ role: 'user', content: [
-    { type: 'text', text: `<design_state>\n${designState(s)}\n</design_state>` },
+    { type: 'text', text: state },
     ...(pic ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: pic[1] as 'image/jpeg', data: pic[2] } }] : []),
     // the language the customer picked in the panel: Aria answers (and speaks) in it, whatever language the words are in
     ...(language ? [{ type: 'text' as const, text: `<reply_language>${language}</reply_language>` }] : []),
@@ -121,14 +123,14 @@ export async function talk(history: Msg[], userText: string, s: Session, execute
   ] })
   const said: string[] = []
   for (let step = 0; step < 8; step++) {
-    const r = await fetch('api/aria', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history }) })
+    const r = await fetch('api/aria', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: history, mode }) })
     const data = await r.json().catch(() => ({}))
     if (r.status === 503 && data.offline) { history.pop(); throw new OfflineError(data.error) }
     if (!r.ok) { history.pop(); throw new Error(data.error || `Aria error ${r.status}`) }
     if (data.provider) onProvider?.(data.provider)
     const content = data.content as Anthropic.Beta.BetaContentBlock[]
     history.push({ role: 'assistant', content: content as Anthropic.Beta.BetaContentBlockParam[] }) // unchanged, incl. thinking blocks
-    if (data.stop_reason === 'refusal') return "Sorry, I can't help with that. Let's get back to your bathroom."
+    if (data.stop_reason === 'refusal') return "Sorry, I can't help with that. Let's get back to your design."
     for (const b of content) if (b.type === 'text' && b.text.trim()) said.push(b.text.trim())
     const uses = content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use')
     if (!uses.length || data.stop_reason !== 'tool_use') break

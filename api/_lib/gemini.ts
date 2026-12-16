@@ -1,6 +1,5 @@
 // Gemini (Interactions API, plain fetch) for Aria's brain and voice. Server-only: the key never reaches the browser.
-import { ARIA_TOOLS } from '../../src/aria/tools.ts'
-import { SYSTEM } from './aria-prompt.ts'
+import type Anthropic from '@anthropic-ai/sdk'
 import { HttpError } from './http.ts'
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions'
@@ -12,11 +11,18 @@ const VOICE_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite
 const VOICE = () => process.env.GEMINI_VOICE || 'Sulafat' // warm female-sounding voice; auto-detects Hindi/Malayalam
 
 async function interact(body: object) {
-  const r = await fetch(ENDPOINT, {
+  const send = () => fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey(), 'Api-Revision': '2026-05-20' },
     body: JSON.stringify(body),
   })
+  let r = await send()
+  // Gemini is briefly overloaded at busy times: wait a moment and try again (twice) before giving up
+  for (const wait of [1200, 3000]) {
+    if (r.status !== 503) break
+    await new Promise(res => setTimeout(res, wait))
+    r = await send()
+  }
   const data = await r.json().catch(() => ({}))
   if (!r.ok) {
     console.error('Gemini error', r.status, JSON.stringify(data).slice(0, 500))
@@ -47,14 +53,15 @@ function simplify(schema: Record<string, unknown>): Record<string, unknown> {
   }
   return out
 }
-const TOOLS = ARIA_TOOLS.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: simplify(t.input_schema as Record<string, unknown>) }))
+const toGemini = (tools: Anthropic.Tool[]) => tools.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: simplify(t.input_schema as Record<string, unknown>) }))
 
 // The browser keeps one transcript in the Anthropic message shape (text / tool_use / tool_result blocks).
 // Gemini is stateful: each assistant turn carries the interaction id, and we send only what came after it.
 type Block = { type: string; text?: string; source?: { type?: string; media_type?: string; data?: string }; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown; is_error?: boolean; gemini_interaction?: string }
 type Msg = { role: 'user' | 'assistant'; content: string | Block[] }
 
-export async function geminiTurn(messages: Msg[]) {
+// `system` and `tools`: the bathroom Aria or the whole-home Aria.
+export async function geminiTurn(messages: Msg[], system: string, tools: Anthropic.Tool[]) {
   let prevIdx = -1, prevId: string | undefined
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
@@ -83,8 +90,8 @@ export async function geminiTurn(messages: Msg[]) {
 
   const res = await interact({
     model: BRAIN_MODEL(),
-    system_instruction: SYSTEM,
-    tools: TOOLS,
+    system_instruction: system,
+    tools: toGemini(tools),
     input,
     ...(prevId ? { previous_interaction_id: prevId } : {}),
     store: true, // conversation state lives with Gemini between turns
