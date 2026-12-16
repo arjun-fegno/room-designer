@@ -122,7 +122,7 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
             <div key={r.bhk} className={`card fade-up flex flex-col p-4 ${r.bhk === h.plot.bedrooms && r.plan ? 'border-forest ring-1 ring-forest' : ''} ${r.plan ? '' : 'opacity-60'}`}>
               <div className="flex items-center justify-between"><h2 className="font-serif text-2xl">{r.bhk} BHK</h2>{r.bhk === h.plot.bedrooms && r.plan && <Tag tone="brass">Your choice</Tag>}</div>
               {r.plan ? <>
-                <p className="text-sm text-ink-3">{r.plan.builtUpSqft.toLocaleString('en-IN')} sq.ft · {r.plan.rooms.filter(x => x.type === 'bath').length} bathrooms</p>
+                <p className="text-sm text-ink-3">{r.plan.builtUpSqft.toLocaleString('en-IN')} sq.ft · {((n: number) => `${n} bathroom${n === 1 ? '' : 's'}`)(r.plan.rooms.filter(x => x.type === 'bath').length)}</p>
                 <PlanSvg plan={r.plan} className="mt-3 aspect-square w-full rounded-xl bg-paper" />
                 <button className="btn-primary mt-4 w-full" onClick={() => pick(r.plan!)}>Use this plan <ArrowRight size={16} /></button>
               </> : <p className="mt-3 rounded-xl bg-cream p-3 text-sm text-ink-2">{r.reason}</p>}

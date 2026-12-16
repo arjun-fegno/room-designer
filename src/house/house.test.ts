@@ -1,7 +1,7 @@
 // Checks the whole-home planner: plot sizes, floor plans, quantities and budget plans. Run with `npm test`.
 import assert from 'node:assert/strict'
 import { byId, inCategory } from '../lib/catalogue.ts'
-import { GROUPS, SETBACK, checkPlot, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
+import { GROUPS, SETBACK, checkPlot, ftIn, openings, reachable, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
 import type { Bhk, HousePlan, Plot } from './house.ts'
 
 const plot = (widthFt: number, depthFt: number, bedrooms: Bhk = 3): Plot => ({ widthFt, depthFt, facing: 'East', bedrooms })
@@ -79,5 +79,30 @@ const pricey = [...inCategory('kitchenFaucet')].sort((a, b) => b.price - a.price
 for (const pl of makeHousePlans(800000, 'modern', p3, { kitchen: { kitchenFaucet: pricey.id } })) assert.equal(pl.design.kitchen!.kitchenFaucet, pricey.id, `${pl.kind} keeps the pick`)
 // a pick from the wrong category is ignored, not trusted
 assert.notEqual(makeHousePlan('value', 800000, 'modern', p3, { kitchen: { kitchenFaucet: wc.id } }).design.kitchen!.kitchenFaucet, wc.id, 'wrong-category pick ignored')
+
+// Doors and windows: every room can be reached from the entrance, on every plan and plot size
+for (const [w, d] of [[30, 45], [40, 60], [45, 70], [60, 80], [200, 300]]) for (const bhk of [2, 3, 4] as Bhk[]) {
+  const p = planFor(plot(w, d, bhk), bhk).plan
+  if (!p) continue
+  const ops = openings(p)
+  const seen = reachable(p, ops)
+  for (const r of p.rooms) assert.ok(seen.has(r.id), `${w}×${d} ${bhk} BHK: ${r.name} can be reached`)
+  assert.equal(ops.filter(o => o.kind === 'entrance').length, 1, 'one main entrance')
+  const ent = ops.find(o => o.kind === 'entrance')!
+  assert.ok(ent.y === 0 && p.rooms.find(r => r.id === ent.rooms[0])!.type === 'sitout', 'entrance at the front, into the sit-out')
+  for (const r of p.rooms.filter(x => x.type === 'bath')) assert.equal(ops.filter(o => o.kind === 'door' && o.rooms.includes(r.id)).length, 1, `${r.name} has exactly one door`)
+  for (const r of p.rooms.filter(x => x.type === 'bedroom')) {
+    const ways = ops.filter(o => o.kind === 'door' && o.rooms.includes(r.id)).map(o => p.rooms.find(x => x.id === o.rooms.find(id => id !== r.id))!.type)
+    assert.ok(ways.some(t => t === 'living' || t === 'dining'), `${r.name} opens onto the living or dining area, not through another room`)
+  }
+  for (const o of ops) {
+    const inside = (r: { x: number; y: number; w: number; d: number }) => o.x >= r.x - 0.06 && o.x <= r.x + r.w + 0.06 && o.y >= r.y - 0.06 && o.y <= r.y + r.d + 0.06
+    for (const id of o.rooms) assert.ok(inside(p.rooms.find(r => r.id === id)!), `${o.kind} sits on the wall of ${id}`)
+    if (o.kind === 'window') assert.ok(o.x < 0.06 || o.y < 0.06 || Math.abs(o.x - p.width) < 0.06 || Math.abs(o.y - p.depth) < 0.06, 'windows only on outside walls')
+    assert.ok(o.width > 0.5 && o.width <= 1.5, 'sensible opening width')
+  }
+}
+// Sizes are shown in feet and inches
+assert.equal(ftIn(3.048), "10'"); assert.equal(ftIn(3.81), `12'-6"`); assert.equal(ftIn(0.3048), "1'")
 
 console.log('house ok')

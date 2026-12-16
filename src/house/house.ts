@@ -30,12 +30,13 @@ export const SETBACK = { front: 3, rear: 1.5, side: 1 }
 const AREA: Record<Bhk, { min: number; target: number }> = { 2: { min: 650, target: 950 }, 3: { min: 1000, target: 1350 }, 4: { min: 1400, target: 1850 } } // sq.ft, single floor
 export const MAX_PLOT_FT = 300
 
-// Rows from the front of the house to the back: [depth share, [room type, width share]...]
-type Row = [number, [RoomType, number][]]
-const TEMPLATES: Record<Bhk, Row[]> = {
-  2: [[0.3, [['sitout', 0.3], ['living', 0.7]]], [0.34, [['kitchen', 0.35], ['dining', 0.4], ['bath', 0.25]]], [0.36, [['bedroom', 0.45], ['bath', 0.2], ['bedroom', 0.35]]]],
-  3: [[0.27, [['sitout', 0.25], ['living', 0.75]]], [0.33, [['kitchen', 0.3], ['dining', 0.42], ['bath', 0.28]]], [0.4, [['bedroom', 0.3], ['bath', 0.14], ['bedroom', 0.28], ['bedroom', 0.28]]]],
-  4: [[0.25, [['sitout', 0.2], ['living', 0.5], ['bedroom', 0.3]]], [0.35, [['kitchen', 0.28], ['dining', 0.37], ['bath', 0.15], ['work', 0.2]]], [0.4, [['bedroom', 0.3], ['bath', 0.15], ['bedroom', 0.28], ['bedroom', 0.27]]]],
+// Columns across the house (left to right): [width share, [room type, depth share from the front]...].
+// Living and dining run down the middle (or right) so every room opens onto them, like a real Kerala plan.
+type Column = [number, [RoomType, number][]]
+const TEMPLATES: Record<Bhk, Column[]> = {
+  2: [[0.45, [['bedroom', 0.38], ['bath', 0.14], ['bedroom', 0.33], ['work', 0.15]]], [0.55, [['sitout', 0.15], ['living', 0.45], ['dining', 0.2], ['kitchen', 0.2]]]],
+  3: [[0.32, [['bedroom', 0.4], ['bath', 0.15], ['bedroom', 0.45]]], [0.36, [['sitout', 0.16], ['living', 0.42], ['dining', 0.42]]], [0.32, [['bedroom', 0.38], ['bath', 0.14], ['kitchen', 0.3], ['work', 0.18]]]],
+  4: [[0.32, [['bedroom', 0.3], ['bath', 0.12], ['bedroom', 0.3], ['bedroom', 0.28]]], [0.36, [['sitout', 0.14], ['living', 0.4], ['dining', 0.46]]], [0.32, [['bedroom', 0.34], ['bath', 0.14], ['kitchen', 0.32], ['work', 0.2]]]],
 }
 const LABEL: Record<RoomType, string> = { sitout: 'Sit-out', living: 'Living', dining: 'Dining', kitchen: 'Kitchen', bedroom: 'Bedroom', bath: 'Bathroom', work: 'Work area' }
 const round = (n: number) => Math.round(n * 100) / 100
@@ -66,17 +67,19 @@ export function planFor(plot: Plot, bhk: Bhk): PlanResult {
   const counts: Partial<Record<RoomType, number>> = {}
   const total: Partial<Record<RoomType, number>> = {}
   for (const [, cells] of TEMPLATES[bhk]) for (const [t] of cells) total[t] = (total[t] ?? 0) + 1
-  let y = 0
-  for (const [share, cells] of TEMPLATES[bhk]) {
-    const d = D * share
-    let x = 0
-    for (const [type, ws] of cells) {
-      const w = W * ws
-      const n = (counts[type] = (counts[type] ?? 0) + 1)
-      rooms.push({ id: `${type}${n}`, type, name: total[type]! > 1 ? `${LABEL[type]} ${n}` : LABEL[type], x: round(x), y: round(y), w: round(w), d: round(d) })
-      x += w
-    }
-    y += d
+  // number rooms front to back, left to right, so "Bedroom 1" is the front one
+  const cells: { type: RoomType; x: number; y: number; w: number; d: number }[] = []
+  let x = 0
+  for (const [share, col] of TEMPLATES[bhk]) {
+    const w = W * share
+    let y = 0
+    for (const [type, ds] of col) { cells.push({ type, x, y, w, d: D * ds }); y += D * ds }
+    x += w
+  }
+  cells.sort((a, b) => a.y - b.y || a.x - b.x)
+  for (const c of cells) {
+    const n = (counts[c.type] = (counts[c.type] ?? 0) + 1)
+    rooms.push({ id: `${c.type}${n}`, type: c.type, name: total[c.type]! > 1 ? `${LABEL[c.type]} ${n}` : LABEL[c.type], x: round(c.x), y: round(c.y), w: round(c.w), d: round(c.d) })
   }
   return { bhk, plan: { bhk, name: `${bhk} BHK`, rooms, width: round(W), depth: round(D), builtUpSqft: Math.round(W * D * SQFT) } }
 }
@@ -159,3 +162,71 @@ export const makeHousePlans = (budget: number, style: Style, plan: HousePlan, pi
   (['budget', 'value', 'premium'] as PlanKind[]).map(k => makeHousePlan(k, budget, style, plan, pinned))
 
 export const catName = (c: Category) => CATEGORIES.find(x => x.id === c)!.name
+
+/* ---------- Doors and windows ---------- */
+export type Opening = { kind: 'door' | 'window' | 'entrance'; axis: 'x' | 'y'; x: number; y: number; width: number; rooms: string[] }
+// axis 'x': the opening runs along x (on a wall at constant y); 'y': along y (on a wall at constant x). x, y = centre.
+const EPS = 0.05
+const DOOR_TO: Partial<Record<RoomType, RoomType[]>> = { // who each room opens into, best first
+  sitout: ['living'], dining: ['living', 'kitchen'], kitchen: ['dining', 'living', 'work'], work: ['kitchen', 'dining'],
+  bedroom: ['dining', 'living', 'bedroom', 'kitchen'], bath: ['bedroom', 'dining', 'living', 'kitchen'],
+}
+function shared(a: HouseRoom, b: HouseRoom): { axis: 'x' | 'y'; x: number; y: number; len: number } | null {
+  for (const [ea, eb] of [[a.x + a.w, b.x], [b.x + b.w, a.x]]) if (Math.abs(ea - eb) < EPS) {
+    const lo = Math.max(a.y, b.y), hi = Math.min(a.y + a.d, b.y + b.d)
+    if (hi - lo > EPS) return { axis: 'y', x: ea, y: (lo + hi) / 2, len: hi - lo }
+  }
+  for (const [ea, eb] of [[a.y + a.d, b.y], [b.y + b.d, a.y]]) if (Math.abs(ea - eb) < EPS) {
+    const lo = Math.max(a.x, b.x), hi = Math.min(a.x + a.w, b.x + b.w)
+    if (hi - lo > EPS) return { axis: 'x', x: (lo + hi) / 2, y: ea, len: hi - lo }
+  }
+  return null
+}
+
+export function openings(plan: HousePlan): Opening[] {
+  const out: Opening[] = []
+  const linked = new Set<string>()
+  const key = (a: string, b: string) => [a, b].sort().join('|')
+  for (const r of plan.rooms) {
+    for (const want of DOOR_TO[r.type] ?? []) {
+      const n = plan.rooms
+        .filter(o => o !== r && o.type === want && !linked.has(key(r.id, o.id)))
+        .map(o => ({ o, s: shared(r, o) }))
+        .filter(c => c.s && c.s.len >= 1)
+        .sort((p, q) => q.s!.len - p.s!.len)[0]
+      // a bathroom attaches to one room only; a bedroom never opens into a bathroom except its own
+      if (r.type === 'bath' && out.some(d => d.kind === 'door' && d.rooms.includes(r.id))) break
+      if (!n) continue
+      const width = r.type === 'bath' ? 0.75 : 0.9
+      out.push({ kind: 'door', axis: n.s!.axis, x: n.s!.x, y: n.s!.y, width, rooms: [r.id, n.o.id] })
+      linked.add(key(r.id, n.o.id))
+      break
+    }
+  }
+  const front = plan.rooms.find(r => r.type === 'sitout') ?? plan.rooms.find(r => r.type === 'living')!
+  out.push({ kind: 'entrance', axis: 'x', x: front.x + front.w / 2, y: 0, width: 1.1, rooms: [front.id] })
+  // windows on outside walls (not the sit-out, which is open, and not where the entrance is)
+  for (const r of plan.rooms) {
+    if (r.type === 'sitout' || r.type === 'work') continue
+    const edges: [boolean, 'x' | 'y', number, number, number][] = [
+      [r.y < EPS && r.id !== front.id, 'x', r.x + r.w / 2, 0, r.w], [Math.abs(r.y + r.d - plan.depth) < EPS, 'x', r.x + r.w / 2, plan.depth, r.w],
+      [r.x < EPS, 'y', 0, r.y + r.d / 2, r.d], [Math.abs(r.x + r.w - plan.width) < EPS, 'y', plan.width, r.y + r.d / 2, r.d],
+    ]
+    for (const [outside, axis, x, y, len] of edges) if (outside && len >= 1.2)
+      out.push({ kind: 'window', axis, x, y, width: r.type === 'bath' ? 0.6 : Math.min(1.5, len * 0.45), rooms: [r.id] })
+  }
+  return out
+}
+
+// Rooms reachable from the entrance through doors (used to check every plan is livable).
+export function reachable(plan: HousePlan, ops = openings(plan)) {
+  const start = ops.find(o => o.kind === 'entrance')!.rooms[0]
+  const seen = new Set([start])
+  for (let grew = true; grew;) {
+    grew = false
+    for (const d of ops) if (d.kind === 'door' && d.rooms.some(id => seen.has(id))) for (const id of d.rooms) if (!seen.has(id)) { seen.add(id); grew = true }
+  }
+  return seen
+}
+
+export const ftIn = (m: number) => { const t = Math.round(m * 39.3701); return t % 12 ? `${Math.floor(t / 12)}'-${t % 12}"` : `${t / 12}'` }
