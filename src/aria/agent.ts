@@ -108,13 +108,15 @@ export class OfflineError extends Error {}
 
 // One customer utterance -> Claude turns + tool runs until Claude stops calling tools. Returns what Aria says.
 // `picture`: a JPEG data URL from the video call camera, sent with this message only.
-export async function talk(history: Msg[], userText: string, s: Session, execute: ReturnType<typeof createExecutor>, onProvider?: (p: string) => void, picture?: string): Promise<string> {
+export async function talk(history: Msg[], userText: string, s: Session, execute: ReturnType<typeof createExecutor>, onProvider?: (p: string) => void, picture?: string, language?: string): Promise<string> {
   // earlier camera pictures are replaced by a note, so each request carries at most one picture and stays small
   for (const m of history) if (Array.isArray(m.content)) m.content = m.content.map(b => (b.type === 'image' ? { type: 'text' as const, text: '[camera picture shown earlier]' } : b)) as typeof m.content
   const pic = picture?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)
   history.push({ role: 'user', content: [
     { type: 'text', text: `<design_state>\n${designState(s)}\n</design_state>` },
     ...(pic ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: pic[1] as 'image/jpeg', data: pic[2] } }] : []),
+    // the language the customer picked in the panel: Aria answers (and speaks) in it, whatever language the words are in
+    ...(language ? [{ type: 'text' as const, text: `<reply_language>${language}</reply_language>` }] : []),
     { type: 'text', text: userText },
   ] })
   const said: string[] = []

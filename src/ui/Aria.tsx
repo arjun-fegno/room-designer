@@ -5,7 +5,7 @@ import { OfflineError, createExecutor, offlineTalk, talk } from '../aria/agent'
 import type { Session } from '../App'
 
 type Bubble = { who: 'you' | 'aria'; text: string; error?: boolean }
-const LANGS = [{ id: 'en-IN', label: 'EN' }, { id: 'hi-IN', label: 'हिं' }, { id: 'ml-IN', label: 'മല' }]
+const LANGS = [{ id: 'en-IN', label: 'EN', name: 'English' }, { id: 'hi-IN', label: 'हिं', name: 'Hindi (हिन्दी)' }, { id: 'ml-IN', label: 'മല', name: 'Malayalam (മലയാളം)' }]
 const SUGGEST = ['Small bathroom, 2 lakh, warm and natural', 'Make it more luxurious', 'No bathtub, it is for my parents', 'Gold taps please', 'Send it to my WhatsApp', 'Show it in my bathroom']
 
 // Browser speech recognition (Chrome/Edge/Android); typing always works as a fallback.
@@ -111,7 +111,7 @@ export default function Aria({ s, update, openLead, openAr, open, setOpen }: Pro
     let reply: string, error = false
     try {
       if (mode === 'offline') reply = offlineTalk(q, sRef.current, execute)
-      else reply = await talk(history.current, q, sRef.current, execute, p => setMode(p === 'claude' ? 'claude' : 'gemini'), picture())
+      else reply = await talk(history.current, q, sRef.current, execute, p => setMode(p === 'claude' ? 'claude' : 'gemini'), picture(), LANGS.find(l => l.id === lang)?.name)
     } catch (e) {
       if (e instanceof OfflineError) { setMode('offline'); reply = offlineTalk(q, sRef.current, execute) }
       else { reply = e instanceof Error ? e.message : 'Something went wrong. Please try again.'; error = true }
