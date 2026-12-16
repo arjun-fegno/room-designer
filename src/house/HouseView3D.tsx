@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { createContext, useContext, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
@@ -6,11 +6,24 @@ import { ToneMappingMode } from 'postprocessing'
 import { Bowl, Faucet, Shower, Toilet } from '../three/fixtures'
 import * as THREE from 'three'
 import { EXISTING, byId } from '../lib/catalogue'
-import type { Visual } from '../lib/catalogue'
+import type { Category, Visual } from '../lib/catalogue'
 import { tiledFor } from '../three/textures'
 import { groupOf } from './house'
-import type { HouseDesign, HousePlan, HouseRoom } from './house'
+import type { Group, HouseDesign, HousePlan, HouseRoom } from './house'
 import { ROOM_FILL } from './PlanSvg'
+
+// In the walkthrough, clicking a product opens the picker for it; elsewhere products are not clickable.
+export const PickContext = createContext<((g: Group, c: Category, room?: string) => void) | null>(null)
+export function Pick({ g, c, room, children }: { g: Group; c: Category; room?: string; children: React.ReactNode }) {
+  const pick = useContext(PickContext)
+  if (!pick) return <>{children}</>
+  return <group onClick={e => { e.stopPropagation(); pick(g, c, room) }} onPointerOver={e => { e.stopPropagation(); document.body.style.cursor = 'pointer' }} onPointerOut={() => (document.body.style.cursor = '')}>{children}</group>
+}
+
+// An invisible, clickable box around thin products (taps) so they are easy to click.
+const HitBox = ({ p, s }: { p: [number, number, number]; s: [number, number, number] }) => (
+  <mesh position={p}><boxGeometry args={s} /><meshBasicMaterial transparent opacity={0} depthWrite={false} /></mesh>
+)
 
 const WALL_H = 1.5 // cut-away "dollhouse" walls, low enough to see into every room from above
 const T = 0.12
@@ -81,7 +94,8 @@ export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) 
         <Box p={[0, 0.92, -d / 2 + 0.3]} s={[w - 0.2, 0.04, 0.62]} c="#1f2322" r={0.3} />
         <Box p={[-w / 2 + 0.3, 0.45, 0]} s={[0.6, 0.9, d - 1.2]} c="#3f4a46" />
         <Box p={[0.3, 0.94, -d / 2 + 0.3]} s={[0.7, 0.02, 0.42]} c="#9aa0a2" r={0.2} m={0.8} />
-        <group position={[0.3, 0.94, -d / 2 + 0.12]} scale={1.15}><Faucet key={tap?.color} v={tap ?? { kind: 'tall', color: '#c9ccd0' }} /></group>
+        <Pick g="kitchen" c="kitchenFaucet" room={r.id}><group position={[0.3, 0.94, -d / 2 + 0.12]} scale={1.15}><Faucet key={tap?.color} v={tap ?? { kind: 'tall', color: '#c9ccd0' }} /></group>
+          <HitBox p={[0.3, 1.15, -d / 2 + 0.18]} s={[0.3, 0.5, 0.35]} /></Pick>
       </group>
     }
     case 'bath': {
@@ -91,14 +105,15 @@ export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) 
       const back = -d / 2 + T / 2
       const pedestal = basin.kind === 'pedestal'
       return <group>
-        <group position={[-w / 2 + 0.5, 0, back]}><Toilet key={design.bath?.toilet} v={wc} /></group>
+        <Pick g="bath" c="toilet" room={r.id}><group position={[-w / 2 + 0.5, 0, back]}><Toilet key={design.bath?.toilet} v={wc} /></group></Pick>
         <group position={[w / 2 - 0.45, 0, back]}>
           {!pedestal && <Box p={[0, 0.8, 0.24]} s={[0.7, 0.06, 0.48]} c="#2a2b2c" r={0.35} />}
-          <group position={[0, pedestal ? 0.72 : 0.83, 0.26]}><Bowl key={design.bath?.basin} v={basin} /></group>
-          {pedestal && <mesh position={[0, 0.36, 0.22]} castShadow><cylinderGeometry args={[0.08, 0.11, 0.72, 24]} /><meshPhysicalMaterial color={basin.color} roughness={0.25} clearcoat={0.5} /></mesh>}
-          <group position={[0, pedestal ? 0.86 : 0.83, 0.06]}><Faucet key={design.bath?.faucet} v={tap} /></group>
+          <Pick g="bath" c="basin" room={r.id}><group position={[0, pedestal ? 0.72 : 0.83, 0.26]}><Bowl key={design.bath?.basin} v={basin} /></group>
+            {pedestal && <mesh position={[0, 0.36, 0.22]} castShadow><cylinderGeometry args={[0.08, 0.11, 0.72, 24]} /><meshPhysicalMaterial color={basin.color} roughness={0.25} clearcoat={0.5} /></mesh>}</Pick>
+          <Pick g="bath" c="faucet" room={r.id}><group position={[0, pedestal ? 0.86 : 0.83, 0.06]}><Faucet key={design.bath?.faucet} v={tap} /></group>
+            <HitBox p={[0, pedestal ? 1.0 : 0.97, 0.1]} s={[0.16, 0.34, 0.24]} /></Pick>
         </group>
-        <group position={[0, 0, back]} scale={[1, 0.72, 1]}><Shower key={design.bath?.shower} v={shower} /></group>
+        <Pick g="bath" c="shower" room={r.id}><group position={[0, 0, back]} scale={[1, 0.72, 1]}><Shower key={design.bath?.shower} v={shower} /></group></Pick>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, -d / 2 + 0.6]}><planeGeometry args={[Math.min(1, m - 0.3), 0.9]} /><meshStandardMaterial color="#1f2322" transparent opacity={0.12} /></mesh>
       </group>
     }
@@ -184,7 +199,7 @@ function Rig({ plan, selected }: { plan: HousePlan; selected: string | null }) {
   return null
 }
 
-export default function HouseView3D({ plan, floor = 0, design, selected, onPick }: { plan: HousePlan; floor?: 0 | 1; design: HouseDesign; selected: string | null; onPick: (id: string | null) => void }) {
+export default function HouseView3D({ plan, floor = 0, design, selected, onPick, onProduct }: { plan: HousePlan; floor?: 0 | 1; design: HouseDesign; selected: string | null; onPick: (id: string | null) => void; onProduct?: (g: Group, c: Category, room?: string) => void }) {
   const span = Math.max(plan.width, plan.depth)
   return (
     <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false }} camera={{ position: [0, span * 1.15, span * 1.2], fov: 45 }} onPointerMissed={() => onPick(null)}>
@@ -200,7 +215,9 @@ export default function HouseView3D({ plan, floor = 0, design, selected, onPick 
         shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
       <mesh rotation-x={-Math.PI / 2} position-y={-0.08} receiveShadow><planeGeometry args={[span * 4, span * 4]} /><meshStandardMaterial color="#9fb08a" roughness={1} /></mesh>
       <mesh position={[0, -0.05, 0]} receiveShadow><boxGeometry args={[plan.width + 0.6, 0.06, plan.depth + 0.6]} /><meshStandardMaterial color="#d6cfc2" /></mesh>
-      {plan.rooms.filter(r => r.floor === floor).map(r => <Room key={r.id} r={r} plan={plan} design={design} selected={selected === r.id} onPick={onPick} />)}
+      <PickContext.Provider value={onProduct ?? null}>
+        {plan.rooms.filter(r => r.floor === floor).map(r => <Room key={r.id} r={r} plan={plan} design={design} selected={selected === r.id} onPick={onPick} />)}
+      </PickContext.Provider>
       <OrbitControls makeDefault enablePan={false} minDistance={2.5} maxDistance={span * 2.2} maxPolarAngle={1.35} />
       <Rig plan={plan} selected={selected} />
       <EffectComposer multisampling={0}>

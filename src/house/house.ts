@@ -327,7 +327,10 @@ export function tour(plan: HousePlan, ops = openings(plan)): Waypoint[] {
     }
     // stop just inside the door you came in by and look across the room, the way a photographer frames it
     const target = byId.get(id)!, last = pts[pts.length - 1]
-    if (last.room === id && !last.stop) Object.assign(last, { stop: true, look: centre(target) })
+    // fixtures and furniture stand against the back wall: look there, unless you came in right next to it
+    const feature = { x: target.x + target.w / 2, y: target.y + target.d * 0.85 }
+    const look = (p: { x: number; y: number }) => (Math.hypot(feature.x - p.x, feature.y - p.y) >= 1.6 ? feature : centre(target))
+    if (last.room === id && !last.stop) Object.assign(last, { stop: true, look: look(last) })
     else pts.push({ ...centre(target), floor: target.floor, room: id, stop: true })
     here = id
   }

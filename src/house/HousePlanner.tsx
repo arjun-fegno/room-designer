@@ -146,6 +146,7 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
 function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: HousePlan; update: (p: Partial<HouseState>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; quote: () => void }) {
   const [sel, setSelRaw] = useState<string | null>(null)
   const [floor, setFloor] = useState<0 | 1>(0)
+  const [cat, setCat] = useState<Category | null>(null) // the product clicked in 3D opens straight on its list
   const setSel = (id: string | null) => { setSelRaw(id); const r = plan.rooms.find(x => x.id === id); if (r) setFloor(r.floor) }
   const [opened] = useState(() => Date.now())
   // the click that chose the plan can land on the 3D view as it appears; ignore picks in its first moment
@@ -189,20 +190,21 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
             )}
             <span className="hidden text-xs text-ink-3 sm:inline">{view === 'walk' ? 'Walk through every room' : view === 'outside' ? 'Drag to walk around your home' : sel ? 'Click outside the house to see it all' : 'Click a room to design it'}</span>
           </div>
-          <div className="relative aspect-[4/3] w-full bg-sand lg:aspect-auto lg:h-[calc(100vh-230px)] lg:min-h-[480px]">
+          <div className="relative aspect-[4/3] w-full bg-sand lg:aspect-auto lg:h-[calc(100vh-260px)] lg:min-h-[460px]">
             {view === 'walk'
-              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseWalk3D plan={plan} design={h.design} /></Suspense></RenderBoundary>
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseWalk3D plan={plan} design={h.design} budget={h.budget} onChange={setProduct} /></Suspense></RenderBoundary>
               : view === 'outside'
               ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseExterior3D plan={plan} plot={h.plot} /></Suspense></RenderBoundary>
               : view === '3d'
-              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} floor={floor} design={h.design} selected={sel} onPick={pick} /></Suspense></RenderBoundary>
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} floor={floor} design={h.design} selected={sel} onPick={id => { setCat(null); pick(id) }}
+                onProduct={(g, c, room) => { const r = room ?? plan.rooms.find(x => groupOf(x.type) === g && x.floor === floor)?.id; if (r) { setCat(c); setSel(r) } }} /></Suspense></RenderBoundary>
               : <PlanFloors plan={plan} selected={sel} onPick={setSel} className={`h-full w-full p-4 ${plan.floors === 2 ? 'sm:grid-cols-2' : ''}`} />}
           </div>
         </div>
 
         <aside className="lg:sticky lg:top-[132px] lg:self-start">
           <div className="card flex flex-col overflow-hidden lg:max-h-[calc(100vh-150px)]">
-            {room ? <RoomPanel key={room.id} h={h} plan={plan} roomId={room.id} close={() => setSel(null)} setProduct={setProduct} />
+            {room ? <RoomPanel key={`${room.id}-${cat ?? ''}`} h={h} plan={plan} roomId={room.id} first={cat} close={() => setSel(null)} setProduct={setProduct} />
               : <Overview h={h} plan={plan} plans={plans} make={() => setPlans(makeHousePlans(h.budget, h.style, plan))}
                 apply={p => { update({ design: p.design }); notify(`${PLAN_META[p.kind].name} applied to every room · ${inr(p.total)}`, p.fits ? 'good' : 'bad') }} open={setSel} />}
           </div>
@@ -252,11 +254,11 @@ function Overview({ h, plan, plans, make, apply, open }: { h: HouseState; plan: 
   )
 }
 
-function RoomPanel({ h, plan, roomId, close, setProduct }: { h: HouseState; plan: HousePlan; roomId: string; close: () => void; setProduct: (g: Group, c: Category, id: string | null) => void }) {
+function RoomPanel({ h, plan, roomId, first, close, setProduct }: { h: HouseState; plan: HousePlan; roomId: string; first?: Category | null; close: () => void; setProduct: (g: Group, c: Category, id: string | null) => void }) {
   const room = plan.rooms.find(r => r.id === roomId)!
   const g = groupOf(room.type)
   const group = GROUPS.find(x => x.id === g)!
-  const [cat, setCat] = useState<Category>(group.cats[0])
+  const [cat, setCat] = useState<Category>(first && group.cats.includes(first) ? first : group.cats[0])
   const n = needs(plan, g)
   const cur = h.design[g]?.[cat]
   const shared = plan.rooms.filter(r => groupOf(r.type) === g)

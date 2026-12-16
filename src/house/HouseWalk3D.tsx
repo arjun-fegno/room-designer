@@ -4,12 +4,12 @@ import { Environment, Lightformer } from '@react-three/drei'
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Footprints, Pause, Play, Route } from 'lucide-react'
-import { byId } from '../lib/catalogue'
-import type { Visual } from '../lib/catalogue'
-import { GROUPS, canStand, catName, ftIn, groupOf, openings, tour } from './house'
-import type { HouseDesign, HousePlan, HouseRoom, Opening } from './house'
-import { Furniture, Tiled } from './HouseView3D'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Footprints, MousePointerClick, Pause, Play, Route, X } from 'lucide-react'
+import { byId, inCategory, inr } from '../lib/catalogue'
+import type { Category, Visual } from '../lib/catalogue'
+import { GROUPS, canStand, catName, costOf, ftIn, groupOf, houseTotals, needs, openings, qtyOf, tour } from './house'
+import type { Group, HouseDesign, HousePlan, HouseRoom, Opening } from './house'
+import { Furniture, Pick, PickContext, Tiled } from './HouseView3D'
 
 // Walk through the home at eye level: a guided tour through every room, or walk freely (doors only, never walls).
 const H = 2.85 // ceiling
@@ -108,13 +108,15 @@ function WalkRoom({ r, plan, design, ops }: { r: HouseRoom; plan: HousePlan; des
   const roofed = r.type !== 'terrace' && r.type !== 'balcony'
   return (
     <group position={[cx, 0, cz]}>
-      <mesh rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[r.w, r.d]} /><Tiled v={floor} w={r.w} h={r.d} fallback="#d9d3c7" /></mesh>
+      <Pick g={g} c="floorTile"><mesh rotation-x={-Math.PI / 2} receiveShadow><planeGeometry args={[r.w, r.d]} /><Tiled v={floor} w={r.w} h={r.d} fallback="#d9d3c7" /></mesh></Pick>
       {roofed && <mesh rotation-x={Math.PI / 2} position-y={H}><planeGeometry args={[r.w, r.d]} /><meshStandardMaterial color="#f7f5f0" roughness={0.95} /></mesh>}
       {roofed && <>
         <mesh position-y={H - 0.02} rotation-x={Math.PI / 2}><circleGeometry args={[0.16, 24]} /><meshStandardMaterial color="#fff4dc" emissive="#ffe6b8" emissiveIntensity={3} /></mesh>
         <pointLight position={[0, H - 0.3, 0]} intensity={Math.min(9, 2 + r.w * r.d * 0.35)} distance={Math.max(r.w, r.d) * 1.6} decay={1.6} color="#ffe2b8" />
       </>}
-      <RoomWalls r={r} ops={ops} wallVis={wall} paint={PAINT[r.type] ?? '#f1ece3'} />
+      {g === 'bath' || g === 'kitchen'
+        ? <Pick g={g} c="wallTile"><RoomWalls r={r} ops={ops} wallVis={wall} paint={PAINT[r.type] ?? '#f1ece3'} /></Pick>
+        : <RoomWalls r={r} ops={ops} wallVis={wall} paint={PAINT[r.type] ?? '#f1ece3'} />}
       <Furniture r={r} design={design} />
     </group>
   )
@@ -146,6 +148,7 @@ function Walker({ plan, ops, mode, playing, floor, setFloor, onRoom, input }: {
           const at = pts[s.i].look
           if (at) { const want = Math.atan2(at.x - s.x, at.y - s.y) + Math.sin(s.t * 0.8) * 0.45; let turn = want - s.heading; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); s.heading += turn * Math.min(1, dt * 2.5) }
           else s.heading += Math.sin(s.t * 0.9) * dt * 0.55
+          s.pitch += (-0.2 - s.pitch) * Math.min(1, dt * 2) // glance down at counters and fittings
         }
         else if (s.i < pts.length - 1) {
           const n = pts[s.i + 1]
@@ -156,7 +159,8 @@ function Walker({ plan, ops, mode, playing, floor, setFloor, onRoom, input }: {
             let turn = want - s.heading; turn = Math.atan2(Math.sin(turn), Math.cos(turn))
             s.heading += turn * Math.min(1, dt * 3)
             const step = SPEED * dt * (Math.abs(turn) > 1.2 ? 0.3 : 1)
-            if (dist <= step) { s.x = n.x; s.y = n.y; s.i++; if (n.stop) s.pause = 3 }
+            s.pitch += (-0.05 - s.pitch) * Math.min(1, dt * 2)
+            if (dist <= step) { s.x = n.x; s.y = n.y; s.i++; if (n.stop) s.pause = 3.5 }
             else { s.x += (dx / dist) * step; s.y += (dy / dist) * step }
           }
         }
@@ -183,7 +187,47 @@ function Walker({ plan, ops, mode, playing, floor, setFloor, onRoom, input }: {
   return null
 }
 
-export default function HouseWalk3D({ plan, design }: { plan: HousePlan; design: HouseDesign }) {
+// Change a product from inside the room: the list for what was clicked, priced for this home.
+function Picker({ plan, design, budget, g, c, onChange, close }: { plan: HousePlan; design: HouseDesign; budget: number; g: Group; c: Category; onChange: (g: Group, c: Category, id: string | null) => void; close: () => void }) {
+  const n = needs(plan, g)
+  const cur = design[g]?.[c]
+  const t = houseTotals(plan, design, budget)
+  const curCost = cur ? costOf(byId(cur)!, n) : 0
+  const items = useMemo(() => [...inCategory(c)].sort((a, b) => a.price - b.price), [c])
+  const group = GROUPS.find(x => x.id === g)!
+  return (
+    <div className="absolute inset-x-2 bottom-2 top-auto max-h-[62%] overflow-hidden rounded-2xl bg-white shadow-2xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-3 sm:max-h-none sm:w-[320px]" role="dialog" aria-label={`Change ${catName(c)}`}
+      onPointerDown={e => e.stopPropagation()} onPointerMove={e => e.stopPropagation()}>
+      <div className="flex items-start justify-between gap-2 border-b border-line p-3">
+        <div><div className="font-serif text-lg leading-tight">{catName(c)}</div><div className="text-[11px] text-ink-3">For {group.name.toLowerCase()} · {t.over ? <span className="text-bad">{inr(t.total - budget)} over budget</span> : <span className="text-good">{inr(t.remaining)} left</span>}</div></div>
+        <button onClick={close} className="rounded-full p-1 text-ink-3 hover:bg-cream" aria-label="Close"><X size={18} /></button>
+      </div>
+      <ul className="max-h-[calc(100%-64px)] divide-y divide-line overflow-y-auto">
+        {items.map(p => {
+          const sel = p.id === cur, cost = costOf(p, n), diff = cost - curCost
+          return (
+            <li key={p.id}>
+              <button onClick={() => onChange(g, c, p.id)} className={`flex w-full items-center gap-3 p-2.5 text-left transition hover:bg-cream ${sel ? 'bg-sand/60' : ''}`}>
+                <img src={p.image} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-white object-contain p-0.5" loading="lazy" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-brass">{p.brand}</span>
+                  <span className="line-clamp-2 block text-[13px] font-medium leading-snug">{p.name}</span>
+                  <span className="block text-[11px] text-ink-3">{qtyOf(p, n)}{c.endsWith('Tile') ? ' sq.ft' : ' pcs'} = {inr(cost)}</span>
+                </span>
+                {sel ? <span className="flex items-center gap-1 text-xs font-medium text-good"><Check size={14} />In</span>
+                  : <span className={`text-xs font-medium tabular-nums ${diff <= 0 ? 'text-good' : 'text-ink-2'}`}>{diff <= 0 ? '−' : '+'}{inr(Math.abs(diff))}</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+export default function HouseWalk3D({ plan, design, budget, onChange }: { plan: HousePlan; design: HouseDesign; budget: number; onChange: (g: Group, c: Category, id: string | null) => void }) {
+  const [picking, setPicking] = useState<{ g: Group; c: Category } | null>(null)
+  const moved = useRef(0)
   const ops = useMemo(() => openings(plan), [plan])
   const [mode, setMode] = useState<'tour' | 'walk'>('tour')
   const [playing, setPlaying] = useState(true)
@@ -217,8 +261,8 @@ export default function HouseWalk3D({ plan, design }: { plan: HousePlan; design:
   })
   return (
     <div className="relative h-full w-full select-none touch-none bg-[#bfd8e6]"
-      onPointerDown={e => { if (mode === 'walk') drag.current = { x: e.clientX, y: e.clientY } }}
-      onPointerMove={e => { if (!drag.current) return; input.current.lookX += (e.clientX - drag.current.x) * 0.004; input.current.lookY -= (e.clientY - drag.current.y) * 0.003; drag.current = { x: e.clientX, y: e.clientY } }}
+      onPointerDown={e => { moved.current = 0; if (mode === 'walk') drag.current = { x: e.clientX, y: e.clientY } }}
+      onPointerMove={e => { if (!drag.current) return; moved.current += Math.abs(e.clientX - drag.current.x) + Math.abs(e.clientY - drag.current.y); input.current.lookX += (e.clientX - drag.current.x) * 0.004; input.current.lookY -= (e.clientY - drag.current.y) * 0.003; drag.current = { x: e.clientX, y: e.clientY } }}
       onPointerUp={() => { drag.current = null }}>
       <Canvas shadows="soft" flat dpr={[1, 1.5]} gl={{ antialias: false }} camera={{ position: [0, EYE, plan.depth], fov: 68, near: 0.05 }}>
         <color attach="background" args={['#bfd8e6']} />
@@ -229,7 +273,10 @@ export default function HouseWalk3D({ plan, design }: { plan: HousePlan; design:
           <Lightformer form="rect" intensity={0.7} color="#ffe9c8" position={[-8, 3, 5]} rotation-y={-Math.PI / 4} scale={[8, 4, 1]} />
         </Environment>
         <mesh rotation-x={-Math.PI / 2} position-y={-0.01} receiveShadow><planeGeometry args={[200, 200]} /><meshStandardMaterial color="#86a05f" roughness={1} /></mesh>
-        {plan.rooms.filter(r => r.floor === floor).map(r => <WalkRoom key={r.id} r={r} plan={plan} design={design} ops={ops} />)}
+        {/* a click (not a drag) on a product opens its picker and pauses the tour */}
+        <PickContext.Provider value={(g, c) => { if (moved.current > 6) return; setPicking({ g, c }); setPlaying(false) }}>
+          {plan.rooms.filter(r => r.floor === floor).map(r => <WalkRoom key={r.id} r={r} plan={plan} design={design} ops={ops} />)}
+        </PickContext.Provider>
         <Walker plan={plan} ops={ops} mode={mode} playing={playing} floor={floor} setFloor={setFloor} onRoom={setRoomId} input={input} />
         <EffectComposer multisampling={0}>
           <N8AO aoRadius={0.6} intensity={2.2} distanceFalloff={0.7} halfRes />
@@ -269,7 +316,9 @@ export default function HouseWalk3D({ plan, design }: { plan: HousePlan; design:
       {mode === 'walk' && room?.type === 'stairs' && plan.floors === 2 && (
         <button onClick={() => setFloor(f => (f === 0 ? 1 : 0))} className="btn-primary absolute right-3 top-3 px-4 py-2 text-sm">{floor === 0 ? 'Go upstairs' : 'Go downstairs'}</button>
       )}
-      {mode === 'walk' && <p className="pointer-events-none absolute right-3 top-14 hidden rounded-full bg-white/80 px-3 py-1 text-[11px] text-ink-2 md:block">W A S D or arrow keys · drag to look around</p>}
+      {mode === 'walk' && !picking && <p className="pointer-events-none absolute right-3 top-14 hidden rounded-full bg-white/80 px-3 py-1 text-[11px] text-ink-2 md:block">W A S D or arrow keys · drag to look around</p>}
+      {!picking && <p className="pointer-events-none absolute left-1/2 top-3 hidden -translate-x-1/2 items-center gap-1 rounded-full bg-ink/70 px-3 py-1 text-[11px] text-white md:flex"><MousePointerClick size={12} />Click a tap, toilet, basin, shower, floor or tiled wall to change it</p>}
+      {picking && <Picker plan={plan} design={design} budget={budget} g={picking.g} c={picking.c} onChange={onChange} close={() => setPicking(null)} />}
     </div>
   )
 }
