@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
+import { Clone, Environment, OrbitControls, RoundedBox, SoftShadows, useGLTF, useTexture } from '@react-three/drei'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
@@ -20,6 +20,32 @@ type Side = 'front' | 'back' | 'left' | 'right'
 type Hole = { a: number; b: number; kind: 'window' | 'door' | 'open' | 'railing' | 'parapet' }
 
 const Mat = ({ c, r = 0.85, m = 0 }: { c: string; r?: number; m?: number }) => <meshStandardMaterial color={c} roughness={r} metalness={m} />
+
+// Real surfaces (Poly Haven, CC0; see public/assets/CREDITS.md): photo colour + surface detail, repeated every `size` metres.
+type Surface = 'painted_plaster_wall' | 'clay_roof_tiles' | 'leafy_grass' | 'rectangular_paving' | 'asphalt_02'
+function useSurface(name: Surface, w: number, h: number, size: number) {
+  const [map, normal] = useTexture([`assets/tex/${name}_diff_1k.jpg`, `assets/tex/${name}_nor_gl_1k.jpg`])
+  return useMemo(() => {
+    const out = [map, normal].map(t => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(w / size, h / size); c.anisotropy = 8; c.needsUpdate = true; return c })
+    out[0].colorSpace = THREE.SRGBColorSpace
+    return { map: out[0], normalMap: out[1] }
+  }, [map, normal, w, h, size])
+}
+function SurfaceMat({ name, w, h, size, tint = '#ffffff', r = 0.9 }: { name: Surface; w: number; h: number; size: number; tint?: string; r?: number }) {
+  const t = useSurface(name, w, h, size)
+  return <meshStandardMaterial {...t} color={tint} roughness={r} normalScale={new THREE.Vector2(0.8, 0.8)} side={THREE.DoubleSide} />
+}
+// plastered, painted wall: the paint colour tints the plaster photo
+function WallBlock({ p, s, c }: { p: [number, number, number]; s: [number, number, number]; c: string }) {
+  const [x, y, z] = s
+  const t = useSurface('painted_plaster_wall', Math.max(x, z), y, 2.2)
+  return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><meshStandardMaterial color={c} normalMap={t.normalMap} normalScale={new THREE.Vector2(0.6, 0.6)} roughness={0.92} /></mesh>
+}
+// Poly Haven models placed around the house
+function Model({ name, p, s = 1, r = 0 }: { name: string; p: [number, number, number]; s?: number; r?: number }) {
+  const { scene } = useGLTF(`assets/models/${name}/model.gltf`)
+  return <Clone object={scene as never} position={p} scale={s} rotation-y={r} castShadow receiveShadow />
+}
 
 function Block({ p, s, c, r, m }: { p: [number, number, number]; s: [number, number, number]; c: string; r?: number; m?: number }) {
   return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><Mat c={c} r={r} m={m} /></mesh>
@@ -58,7 +84,7 @@ function Wall({ plan, ops, floor, side }: { plan: HousePlan; ops: Opening[]; flo
     const pos: [number, number, number] = along
       ? [mid - plan.width / 2, y0 + h0 + h / 2, side === 'front' ? plan.depth / 2 - T / 2 : -plan.depth / 2 + T / 2]
       : [side === 'left' ? -plan.width / 2 + T / 2 : plan.width / 2 - T / 2, y0 + h0 + h / 2, plan.depth / 2 - mid]
-    return <Block key={key} p={pos} s={along ? [l, h, T] : [T, h, l]} c={c} />
+    return <WallBlock key={key} p={pos} s={along ? [l, h, T] : [T, h, l]} c={c} />
   }
   const out: (React.ReactElement | null)[] = []
   let at = 0
@@ -112,27 +138,33 @@ function Roof({ w, d, y }: { w: number; d: number; y: number }) {
       ? [a, b, r2, a, r2, r1, c, e, r1, c, r1, r2, b, c, r2, e, a, r1]
       : [b, c, r1, b, r1, r2, e, a, r2, e, r2, r1, a, b, r2, c, e, r1]
     const g = new THREE.BufferGeometry()
-    g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3))
+    const pos = tris.flat()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    // tile rows run along the eaves: front/back faces use (x, z), side faces use (z, x); 1.2 m per texture repeat
+    const uv: number[] = []
+    for (let i = 0; i < pos.length; i += 9) {
+      const p0 = new THREE.Vector3(pos[i], pos[i + 1], pos[i + 2]), p1 = new THREE.Vector3(pos[i + 3], pos[i + 4], pos[i + 5]), p2 = new THREE.Vector3(pos[i + 6], pos[i + 7], pos[i + 8])
+      const n = p1.clone().sub(p0).cross(p2.clone().sub(p0))
+      const side = Math.abs(n.x) > Math.abs(n.z)
+      for (const q of [p0, p1, p2]) uv.push((side ? q.z : q.x) / 1.2, (side ? q.x : q.z) / 1.2 + q.y / 1.2)
+    }
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
     g.computeVertexNormals()
     return g
   }, [w, d])
   return (
     <group position={[0, y, 0]}>
-      <mesh geometry={geo} castShadow receiveShadow><meshStandardMaterial color="#9b4a32" roughness={0.75} side={THREE.DoubleSide} flatShading /></mesh>
+      <mesh geometry={geo} castShadow receiveShadow><RoofMat /></mesh>
       <Block p={[0, -0.08, 0]} s={[w + 1.5, 0.16, d + 1.5]} c="#efe9de" />
     </group>
   )
 }
 
-function Tree({ p, s = 1 }: { p: [number, number, number]; s?: number }) {
-  return (
-    <group position={p} scale={s}>
-      <mesh position={[0, 1.4, 0]} castShadow><cylinderGeometry args={[0.12, 0.16, 2.8, 10]} /><Mat c="#6b4f36" /></mesh>
-      <mesh position={[0, 3.3, 0]} castShadow><sphereGeometry args={[1.3, 18, 14]} /><Mat c="#4f7a3a" /></mesh>
-      <mesh position={[0.6, 2.9, 0.3]} castShadow><sphereGeometry args={[0.9, 16, 12]} /><Mat c="#5b8a42" /></mesh>
-    </group>
-  )
+function RoofMat() {
+  const t = useSurface('clay_roof_tiles', 1, 1, 1)
+  return <meshStandardMaterial {...t} color="#d9a089" roughness={0.8} side={THREE.DoubleSide} />
 }
+
 
 export default function HouseExterior3D({ plan, plot }: { plan: HousePlan; plot: Plot }) {
   const ops = useMemo(() => openings(plan), [plan])
@@ -146,27 +178,23 @@ export default function HouseExterior3D({ plan, plot }: { plan: HousePlan; plot:
   const span = Math.max(pw, pd, top * 2)
   return (
     <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false }} camera={{ position: [-span * 0.75, top * 1.1 + 2, front + span * 0.9], fov: 40 }}>
-      <color attach="background" args={['#cfe2ec']} />
-      <fog attach="fog" args={['#cfe2ec', span * 2.5, span * 6]} />
+
       <SoftShadows size={20} samples={12} focus={0.7} />
       <hemisphereLight args={['#e8f3ff', '#7d8a5c', 0.55]} />
       <directionalLight position={[-span * 0.8, span * 1.4, span]} intensity={2.2} color="#fff3dd" castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} shadow-camera-far={span * 5} />
-      <Environment resolution={128} frames={1} environmentIntensity={0.6}>
-        <Lightformer form="rect" intensity={1.2} color="#eaf4ff" position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} />
-        <Lightformer form="rect" intensity={0.8} color="#fff1d8" position={[-8, 4, 6]} rotation-y={-Math.PI / 4} scale={[8, 5, 1]} />
-      </Environment>
+      <Environment files="assets/hdri/sky_1k.hdr" background environmentIntensity={0.85} backgroundIntensity={1} />
 
       {/* ground: lawn, the plot, driveway and the path to the sit-out */}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow><planeGeometry args={[span * 8, span * 8]} /><Mat c="#86a05f" r={1} /></mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[gateX, 0.005, (front + plan.depth / 2) / 2]} receiveShadow><planeGeometry args={[parking ? Math.min(3, parking.w) : 2, sb.front + 0.1]} /><Mat c="#b9b3a8" r={0.9} /></mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, front + 4]} receiveShadow><planeGeometry args={[span * 3, 6]} /><Mat c="#4a4d50" r={0.95} /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow><planeGeometry args={[span * 8, span * 8]} /><SurfaceMat name="leafy_grass" w={span * 8} h={span * 8} size={3} r={1} tint="#8fbf62" /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[gateX, 0.005, (front + plan.depth / 2) / 2]} receiveShadow><planeGeometry args={[parking ? Math.min(3, parking.w) : 2, sb.front + 0.1]} /><SurfaceMat name="rectangular_paving" w={parking ? Math.min(3, parking.w) : 2} h={sb.front + 0.1} size={1.5} /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, front + 4]} receiveShadow><planeGeometry args={[span * 3, 6]} /><SurfaceMat name="asphalt_02" w={span * 3} h={6} size={4} r={0.95} /></mesh>
 
       {/* compound wall with a gate opening at the driveway */}
       {[[pw / 2, back, pw / 2, front], [-pw / 2, back, -pw / 2, front], [-pw / 2, back, pw / 2, back]].map(([x1, z1, x2, z2], i) => (
-        <Block key={i} p={[(x1 + x2) / 2, 0.6, (z1 + z2) / 2]} s={[Math.abs(x2 - x1) + 0.2, 1.2, Math.abs(z2 - z1) + 0.2]} c="#e6dfd2" />
+        <WallBlock key={i} p={[(x1 + x2) / 2, 0.6, (z1 + z2) / 2]} s={[Math.abs(x2 - x1) + 0.2, 1.2, Math.abs(z2 - z1) + 0.2]} c="#e6dfd2" />
       ))}
-      {[[-pw / 2, gateX - 1.8], [gateX + 1.8, pw / 2]].map(([a, b], i) => b - a > 0.1 && <Block key={i} p={[(a + b) / 2, 0.6, front]} s={[b - a, 1.2, 0.2]} c="#e6dfd2" />)}
+      {[[-pw / 2, gateX - 1.8], [gateX + 1.8, pw / 2]].map(([a, b], i) => b - a > 0.1 && <WallBlock key={i} p={[(a + b) / 2, 0.6, front]} s={[b - a, 1.2, 0.2]} c="#e6dfd2" />)}
       {[gateX - 1.8, gateX + 1.8].map(x => <Block key={x} p={[x, 0.75, front]} s={[0.35, 1.5, 0.35]} c={ACCENT} />)}
 
       {/* the house */}
@@ -187,9 +215,11 @@ export default function HouseExterior3D({ plan, plot }: { plan: HousePlan; plot:
         <Roof w={plan.width} d={plan.depth} y={top + 0.02} />
       </group>
 
-      <Tree p={[pw / 2 - 1.5, 0, front - 1.2]} s={0.9} />
-      <Tree p={[-pw / 2 + 1.3, 0, back + 1.5]} s={1.1} />
-      <Tree p={[pw / 2 - 1.2, 0, back + 1.2]} s={0.8} />
+      {/* shrubs along the compound wall, pots at the sit-out, a lamp at the gate */}
+      {[[-pw / 2 + 0.7, front - 0.8], [pw / 2 - 0.7, front - 2.6], [-pw / 2 + 0.7, back + 2.5], [pw / 2 - 0.7, back + 3.5], [-pw / 2 + 0.7, 0]].map(([x, z], i) => <Model key={i} name="shrub_01" p={[x, 0, z]} s={2.6 + (i % 3) * 0.5} r={i * 1.3} />)}
+      {(() => { const so = plan.rooms.find(r => r.type === 'sitout'); return so ? [0.4, so.w - 0.4].map((dx, i) => <Model key={i} name="potted_plant_02" p={[so.x + dx - plan.width / 2, PL, plan.depth / 2 - 0.35]} s={1.1} />) : null })()}
+      {[gateX - 1.8, gateX + 1.8].map(x => <Model key={x} name="street_lamp_02" p={[x, 1.5, front + 0.2]} s={1.2} r={Math.PI} />)}
+      {[[-pw / 2 + 2.2, back + 1.2], [pw / 2 - 2.4, back + 1.1], [0, back + 0.9]].map(([x, z], i) => <Model key={`b${i}`} name="shrub_01" p={[x, 0, z]} s={3.2} r={i} />)}
 
       <OrbitControls makeDefault target={[0, top / 2, 0]} enablePan={false} minDistance={6} maxDistance={span * 3} maxPolarAngle={1.5} />
       <EffectComposer multisampling={0}>
