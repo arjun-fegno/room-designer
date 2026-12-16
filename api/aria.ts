@@ -7,6 +7,7 @@ import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { geminiKey, geminiTurn } from './_lib/gemini.ts'
 import { limit } from './_lib/limit.ts'
 
+const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const client = new Anthropic() // reads ANTHROPIC_API_KEY from the server environment
 
 export async function POST(req: Request) {
@@ -16,9 +17,19 @@ export async function POST(req: Request) {
     const body = (await readJson(req, 400_000)) as { messages?: unknown }
     const messages = body.messages
     if (!Array.isArray(messages) || messages.length === 0 || messages.length > 80) throw new HttpError(400, 'messages must be a non-empty array (max 80)')
+    let pictures = 0
     for (const m of messages) {
       const role = (m as { role?: unknown }).role
       if (role !== 'user' && role !== 'assistant') throw new HttpError(400, 'Only user and assistant turns are accepted')
+      const content = (m as { content?: unknown }).content
+      for (const b of Array.isArray(content) ? content : []) {
+        if ((b as { type?: unknown })?.type !== 'image') continue
+        // camera pictures from the video call: only from the customer, one per request, a real JPEG/PNG/WebP
+        const src = (b as { source?: { type?: unknown; media_type?: unknown; data?: unknown } }).source
+        if (role !== 'user' || ++pictures > 1) throw new HttpError(400, 'Show Aria one camera picture at a time')
+        if (src?.type !== 'base64' || !PICTURE_TYPES.includes(src.media_type as string) || typeof src.data !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(src.data))
+          throw new HttpError(400, 'The camera picture could not be read. Please try again.')
+      }
     }
 
     if (geminiKey()) {

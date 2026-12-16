@@ -51,7 +51,7 @@ const TOOLS = ARIA_TOOLS.map(t => ({ type: 'function', name: t.name, description
 
 // The browser keeps one transcript in the Anthropic message shape (text / tool_use / tool_result blocks).
 // Gemini is stateful: each assistant turn carries the interaction id, and we send only what came after it.
-type Block = { type: string; text?: string; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown; is_error?: boolean; gemini_interaction?: string }
+type Block = { type: string; text?: string; source?: { type?: string; media_type?: string; data?: string }; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: unknown; is_error?: boolean; gemini_interaction?: string }
 type Msg = { role: 'user' | 'assistant'; content: string | Block[] }
 
 export async function geminiTurn(messages: Msg[]) {
@@ -66,17 +66,19 @@ export async function geminiTurn(messages: Msg[]) {
 
   const input: object[] = []
   let text = ''
+  const pictures: object[] = [] // camera pictures from the video call
   for (const m of messages.slice(prevIdx + 1)) {
     if (m.role !== 'user') continue
     for (const b of typeof m.content === 'string' ? [{ type: 'text', text: m.content } as Block] : m.content) {
       if (b.type === 'text' && b.text) text += (text ? '\n' : '') + b.text
+      if (b.type === 'image' && b.source?.data) pictures.push({ type: 'image', data: b.source.data, mime_type: b.source.media_type })
       if (b.type === 'tool_result' && b.tool_use_id) input.push({
         type: 'function_result', call_id: b.tool_use_id, name: toolNames.get(b.tool_use_id) ?? 'unknown', is_error: !!b.is_error,
         result: [{ type: 'text', text: typeof b.content === 'string' ? b.content : JSON.stringify(b.content) }],
       })
     }
   }
-  if (text) input.push({ type: 'user_input', content: [{ type: 'text', text }] })
+  if (text || pictures.length) input.push({ type: 'user_input', content: [...(text ? [{ type: 'text', text }] : []), ...pictures] })
   if (!input.length) throw new HttpError(400, 'Nothing new to send')
 
   const res = await interact({
