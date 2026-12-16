@@ -76,7 +76,8 @@ function houseLead(hb: Record<string, unknown>, who: { name: string; phone: stri
   const pl = (hb.plot ?? {}) as Record<string, unknown>
   const bedrooms = [2, 3, 4].includes(pl.bedrooms as number) ? (pl.bedrooms as Bhk) : null
   if (!bedrooms) throw new HttpError(400, 'Choose 2, 3 or 4 bedrooms')
-  const plot = { widthFt: Number(pl.widthFt), depthFt: Number(pl.depthFt), facing: (['North', 'East', 'South', 'West'].includes(pl.facing as string) ? pl.facing : 'East') as Facing, bedrooms }
+  if (pl.floors !== undefined && pl.floors !== 1 && pl.floors !== 2) throw new HttpError(400, 'Choose one or two floors')
+  const plot = { widthFt: Number(pl.widthFt), depthFt: Number(pl.depthFt), facing: (['North', 'East', 'South', 'West'].includes(pl.facing as string) ? pl.facing : 'East') as Facing, bedrooms, floors: (pl.floors === 2 ? 2 : 1) as 1 | 2 }
   const bad = checkPlot(plot)
   if (bad) throw new HttpError(400, bad)
   const { plan, reason } = planFor(plot, bedrooms)

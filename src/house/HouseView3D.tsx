@@ -104,8 +104,27 @@ function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) {
     }
     case 'sitout':
       return <group>{[-0.5, 0.5].map(x => <Box key={x} p={[x, 0.4, 0]} s={[0.55, 0.8, 0.55]} c="#8b6b4e" />)}</group>
-    default:
+    case 'work':
       return <Box p={[w / 2 - 0.4, 0.45, -d / 2 + 0.35]} s={[0.6, 0.9, 0.6]} c="#f4f4f2" />
+    case 'parking': {
+      const cw = Math.min(1.8, w * 0.7), cd = Math.min(4.2, d * 0.85)
+      return <group>
+        <Box p={[0, 0.45, 0]} s={[cw, 0.6, cd]} c="#8c1d18" r={0.35} m={0.3} />
+        <Box p={[0, 0.95, -cd * 0.05]} s={[cw * 0.85, 0.45, cd * 0.5]} c="#2a3238" r={0.2} m={0.4} />
+      </group>
+    }
+    case 'pooja':
+      return <group><Box p={[0, 0.45, -d / 2 + 0.3]} s={[Math.min(1.1, w * 0.6), 0.9, 0.4]} c="#a77b4a" /><Box p={[0, 1.0, -d / 2 + 0.25]} s={[0.25, 0.25, 0.1]} c="#c9a55c" m={0.6} r={0.3} /></group>
+    case 'stairs': { // a straight flight rising towards the back
+      const n = 12, sd = (d - 0.2) / n, rise = WALL_H / n
+      return <group>{Array.from({ length: n }, (_, i) => <Box key={i} p={[0, rise * (i + 0.5), d / 2 - 0.1 - sd * (i + 0.5)]} s={[w - 0.35, rise, sd]} c="#d8d0c3" />)}</group>
+    }
+    case 'upper':
+      return <group><Box p={[0, 0.25, -d / 2 + 0.55]} s={[Math.min(2, w - 0.6), 0.5, 0.8]} c="#7d8a86" /><Box p={[0, 0.2, 0.2]} s={[0.8, 0.06, 0.45]} c="#5b4636" /></group>
+    case 'balcony':
+      return <group>{[0.3, 0.6].map(k => <Box key={k} p={[(k - 0.45) * w, 0.4, 0]} s={[0.5, 0.8, 0.5]} c="#c9b89a" />)}</group>
+    default:
+      return null
   }
 }
 
@@ -114,6 +133,7 @@ function Room({ r, plan, design, selected, onPick }: { r: HouseRoom; plan: House
   const floor = vis(design[g]?.floorTile)
   const wall = g === 'bath' || g === 'kitchen' ? vis(design[g]?.wallTile) : undefined
   const cx = r.x + r.w / 2 - plan.width / 2, cz = plan.depth / 2 - (r.y + r.d / 2)
+  const wallH = r.type === 'balcony' || r.type === 'terrace' ? 0.9 : WALL_H // open-air: a parapet, not walls
   // each room's walls sit just inside its own outline, so two rooms never draw a wall in the same place (no flicker)
   const walls: [number, number, number, number][] = [ // x, z, length, rotation
     [0, -r.d / 2 + T / 2, r.w, 0], [0, r.d / 2 - T / 2, r.w, 0], [-r.w / 2 + T / 2, 0, r.d - 2 * T, Math.PI / 2], [r.w / 2 - T / 2, 0, r.d - 2 * T, Math.PI / 2],
@@ -127,8 +147,8 @@ function Room({ r, plan, design, selected, onPick }: { r: HouseRoom; plan: House
       </mesh>
       {selected && <mesh rotation-x={-Math.PI / 2} position-y={0.012}><planeGeometry args={[r.w - 2 * T, r.d - 2 * T]} /><meshBasicMaterial color="#b08d57" transparent opacity={0.18} polygonOffset polygonOffsetFactor={-2} /></mesh>}
       {walls.map(([x, z, len, rot], i) => (
-        <mesh key={i} position={[x, WALL_H / 2, z]} rotation-y={rot} castShadow receiveShadow>
-          <boxGeometry args={[len, WALL_H, T]} />
+        <mesh key={i} position={[x, wallH / 2, z]} rotation-y={rot} castShadow receiveShadow>
+          <boxGeometry args={[len, wallH, T]} />
           <Tiled v={wall} w={len} h={WALL_H} fallback={PAINT} />
         </mesh>
       ))}
@@ -164,7 +184,7 @@ function Rig({ plan, selected }: { plan: HousePlan; selected: string | null }) {
   return null
 }
 
-export default function HouseView3D({ plan, design, selected, onPick }: { plan: HousePlan; design: HouseDesign; selected: string | null; onPick: (id: string | null) => void }) {
+export default function HouseView3D({ plan, floor = 0, design, selected, onPick }: { plan: HousePlan; floor?: 0 | 1; design: HouseDesign; selected: string | null; onPick: (id: string | null) => void }) {
   const span = Math.max(plan.width, plan.depth)
   return (
     <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false }} camera={{ position: [0, span * 1.15, span * 1.2], fov: 45 }} onPointerMissed={() => onPick(null)}>
@@ -180,7 +200,7 @@ export default function HouseView3D({ plan, design, selected, onPick }: { plan: 
         shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} />
       <mesh rotation-x={-Math.PI / 2} position-y={-0.08} receiveShadow><planeGeometry args={[span * 4, span * 4]} /><meshStandardMaterial color="#9fb08a" roughness={1} /></mesh>
       <mesh position={[0, -0.05, 0]} receiveShadow><boxGeometry args={[plan.width + 0.6, 0.06, plan.depth + 0.6]} /><meshStandardMaterial color="#d6cfc2" /></mesh>
-      {plan.rooms.map(r => <Room key={r.id} r={r} plan={plan} design={design} selected={selected === r.id} onPick={onPick} />)}
+      {plan.rooms.filter(r => r.floor === floor).map(r => <Room key={r.id} r={r} plan={plan} design={design} selected={selected === r.id} onPick={onPick} />)}
       <OrbitControls makeDefault enablePan={false} minDistance={2.5} maxDistance={span * 2.2} maxPolarAngle={1.35} />
       <Rig plan={plan} selected={selected} />
       <EffectComposer multisampling={0}>

@@ -46,6 +46,14 @@ await refused({ plot: { ...plot, widthFt: 5000 }, budget: 800000, design }, 'imp
 await refused({ plot: { widthFt: 30, depthFt: 45, facing: 'East', bedrooms: 4 }, budget: 800000, design }, '4 BHK on a small plot', /Needs about 1400 sq.ft/)
 await refused({ budget: 800000, design }, 'no plot', /Choose 2, 3 or 4 bedrooms/)
 
+// Two floors: rebuilt on the server too; a third floor is refused
+r = await send({ plot: { widthFt: 25, depthFt: 40, facing: 'East', bedrooms: 3, floors: 2 }, budget: 800000, style: 'warm', design })
+assert.equal(r.status, 200, 'G+1 quote accepted')
+assert.match(saved().room, /^3 BHK · G\+1 home/, 'lead says it is a two-floor home')
+assert.ok(saved().items.some((i: { name: string; qty: number }) => i.name.startsWith('Bathrooms:') && i.qty === 3), 'toilets for all three bathrooms')
+await refused({ plot: { ...plot, floors: 3 }, budget: 800000, design }, 'three floors', /Choose one or two floors/)
+await refused({ plot: { ...plot, floors: '2' }, budget: 800000, design }, 'floors as text', /Choose one or two floors/)
+
 // Odd values are made safe: unknown facing and style fall back, budget is kept in range
 r = await send({ plot: { ...plot, facing: 'Up' }, budget: -5, style: 'disco', design })
 assert.equal(r.status, 200, 'odd facing/style/budget still accepted')

@@ -4,34 +4,44 @@ import type { HousePlan, HouseRoom, Opening, RoomType } from './house'
 
 export const ROOM_FILL: Record<RoomType, string> = {
   sitout: '#e9e2d4', living: '#f1e7d6', dining: '#efe3cc', kitchen: '#e3ece6', bedroom: '#e8e4ef', bath: '#dceaf0', work: '#ece8df',
+  pooja: '#f3e6c8', parking: '#dcdcd8', stairs: '#e6e1d8', passage: '#efeae1', balcony: '#e4ecdf', terrace: '#e1e6dc', upper: '#f1e7d6',
 }
 
 const WALL = '#3d3f40', OUT = 0.23, IN = 0.12, LINE = '#55595b', GLASS = '#3d7fc2'
 const THIN = 0.025
 
 // Architect-style floor plan: thick walls, door swings, windows, furniture, sizes in feet and inches. Front (road) at the bottom.
-export default function PlanSvg({ plan, selected, onPick, className = '', compact = false }: { plan: HousePlan; selected?: string | null; onPick?: (id: string) => void; className?: string; compact?: boolean }) {
-  const ops = useMemo(() => openings(plan), [plan])
+// Every floor of the plan, side by side on wide screens.
+export function PlanFloors({ plan, className = '', ...rest }: { plan: HousePlan; selected?: string | null; onPick?: (id: string) => void; className?: string; compact?: boolean }) {
+  if (plan.floors === 1) return <PlanSvg plan={plan} className={className} {...rest} />
+  return <div className={`grid gap-2 ${className}`}>{([0, 1] as const).map(f => <PlanSvg key={f} plan={plan} floor={f} className="h-full w-full" {...rest} />)}</div>
+}
+
+export default function PlanSvg({ plan, floor = 0, selected, onPick, className = '', compact = false }: { plan: HousePlan; floor?: 0 | 1; selected?: string | null; onPick?: (id: string) => void; className?: string; compact?: boolean }) {
+  const all = useMemo(() => openings(plan), [plan])
+  const ops = all.filter(o => o.floor === floor)
+  const rooms = plan.rooms.filter(r => r.floor === floor)
+  const title = plan.floors === 2 ? (floor === 0 ? 'GROUND FLOOR PLAN' : 'FIRST FLOOR PLAN') : `${plan.name} FLOOR PLAN · ${plan.builtUpSqft.toLocaleString('en-IN')} SQ.FT`
   const Y = (y: number) => plan.depth - y // plan y runs from the road; SVG y runs down the page
-  const padL = compact ? 0.5 : 1.3, padT = compact ? 0.5 : 1.3, padB = compact ? 0.9 : 1.9, padR = 0.5
+  const padL = compact ? 0.5 : 1.3, padT = compact ? 0.5 : 1.3, padB = compact ? (plan.floors === 2 ? 1.3 : 0.9) : 1.9, padR = 0.5
   return (
     <svg viewBox={`${-padL} ${-padT} ${plan.width + padL + padR} ${plan.depth + padT + padB}`} className={className} role="img"
-      aria-label={`${plan.name} floor plan, ${plan.builtUpSqft} square feet, ${plan.rooms.length} rooms`} style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>
+      aria-label={`${plan.name} ${plan.floors === 2 ? (floor === 0 ? 'ground floor' : 'first floor') : 'floor plan'}, ${plan.builtUpSqft} square feet, ${rooms.length} rooms`} style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>
       {/* rooms */}
-      {plan.rooms.map(r => (
+      {rooms.map(r => (
         <rect key={r.id} x={r.x} y={Y(r.y + r.d)} width={r.w} height={r.d} fill={selected === r.id ? '#f3e3c6' : '#ffffff'}
           className={onPick ? 'cursor-pointer transition-[fill] hover:fill-[#f7efe1]' : ''} onClick={onPick ? () => onPick(r.id) : undefined}>
           <title>{r.name}</title>
         </rect>
       ))}
       <g pointerEvents="none">
-        {plan.rooms.map(r => <Furniture key={r.id} r={r} Y={Y} />)}
+        {rooms.map(r => <Furniture key={r.id} r={r} Y={Y} />)}
         {/* walls */}
-        {plan.rooms.map(r => <rect key={r.id} x={r.x} y={Y(r.y + r.d)} width={r.w} height={r.d} fill="none" stroke={WALL} strokeWidth={IN} />)}
+        {rooms.map(r => <rect key={r.id} x={r.x} y={Y(r.y + r.d)} width={r.w} height={r.d} fill="none" stroke={WALL} strokeWidth={r.type === 'balcony' || r.type === 'terrace' ? IN / 2 : IN} />)}
         <rect x={0} y={0} width={plan.width} height={plan.depth} fill="none" stroke={WALL} strokeWidth={OUT} />
         {ops.map((o, i) => <OpeningMark key={i} o={o} plan={plan} Y={Y} />)}
         {/* labels */}
-        {plan.rooms.map(r => {
+        {rooms.map(r => {
           const fs = Math.min(compact ? 0.42 : 0.36, r.w / 7.5, r.d / 3.2)
           // beds, tables and sofas sit at the back of the room, so their name goes in the front part
           const front = r.type === 'bedroom' || r.type === 'dining' ? 0.26 : r.type === 'living' ? 0.38 : 0.5
@@ -45,7 +55,7 @@ export default function PlanSvg({ plan, selected, onPick, className = '', compac
         })}
         {!compact && <Dimensions plan={plan} />}
         <text x={plan.width / 2} y={plan.depth + (compact ? 0.55 : 0.75)} fontSize={compact ? 0.32 : 0.3} textAnchor="middle" fill="#848b87" letterSpacing={0.08}>ROAD / FRONT</text>
-        {!compact && <text x={plan.width / 2} y={plan.depth + 1.55} fontSize={0.48} fontWeight={700} textAnchor="middle" fill="#1c2321" textDecoration="underline">{plan.name} FLOOR PLAN · {plan.builtUpSqft.toLocaleString('en-IN')} SQ.FT</text>}
+        {(!compact || plan.floors === 2) && <text x={plan.width / 2} y={plan.depth + (compact ? 0.95 : 1.55)} fontSize={compact ? 0.38 : 0.48} fontWeight={700} textAnchor="middle" fill="#1c2321" textDecoration="underline">{title}</text>}
       </g>
     </svg>
   )
@@ -73,6 +83,7 @@ function OpeningMark({ o, plan, Y }: { o: Opening; plan: HousePlan; Y: (y: numbe
   const along = o.axis === 'x'
   const cx = o.x, cy = Y(o.y), h = o.width / 2, t = OUT * 1.2
   const gap = along ? <rect x={cx - h} y={cy - t / 2} width={o.width} height={t} fill="#ffffff" /> : <rect x={cx - t / 2} y={cy - h} width={t} height={o.width} fill="#ffffff" />
+  if (o.kind === 'gate') return gap
   if (o.kind === 'window') {
     const lines = [-0.06, 0, 0.06]
     return <g>{gap}{lines.map(k => along
@@ -146,6 +157,27 @@ function Furniture({ r, Y }: { r: HouseRoom; Y: (y: number) => number }) {
       return <g><rect x={left + 0.1} y={top + 0.05} width={0.6} height={0.6} {...st} /><circle cx={left + 0.4} cy={top + 0.35} r={0.2} {...st} /></g>
     case 'sitout':
       return <g>{[-0.45, 0.45].map(k => <circle key={k} cx={cx + k} cy={top + d * 0.45} r={0.22} {...st} fill="#efe3cc" />)}</g>
+    case 'parking': { // a car seen from above
+      const cw = Math.min(1.8, w * 0.7), cd = Math.min(4.2, d * 0.85), x0 = cx - cw / 2, y0 = top + (d - cd) / 2
+      return <g><rect x={x0} y={y0} width={cw} height={cd} rx={0.4} {...st} fill="#eceeef" /><rect x={x0 + 0.15} y={y0 + cd * 0.22} width={cw - 0.3} height={cd * 0.18} rx={0.1} {...st} /><rect x={x0 + 0.15} y={y0 + cd * 0.62} width={cw - 0.3} height={cd * 0.14} rx={0.1} {...st} /></g>
+    }
+    case 'pooja':
+      return <g><rect x={cx - Math.min(0.6, w * 0.3)} y={top} width={Math.min(1.2, w * 0.6)} height={Math.min(0.45, d * 0.5)} {...st} fill="#f3e6c8" /><circle cx={cx} cy={top + Math.min(0.22, d * 0.25)} r={0.08} fill="#c9a55c" /></g>
+    case 'stairs': { // treads with the walking line, like a drawing
+      const n = 9, sd = d / n
+      return <g>
+        {Array.from({ length: n + 1 }, (_, i) => <line key={i} x1={left} y1={top + i * sd} x2={right} y2={top + i * sd} {...st} />)}
+        <line x1={cx} y1={bottom - 0.1} x2={cx} y2={top + 0.25} {...st} stroke={GLASS} />
+        <path d={`M${cx - 0.12} ${top + 0.42} L${cx} ${top + 0.22} L${cx + 0.12} ${top + 0.42}`} {...st} stroke={GLASS} />
+      </g>
+    }
+    case 'balcony':
+      return <line x1={r.x} y1={Y(r.y) - 0.06} x2={r.x + r.w} y2={Y(r.y) - 0.06} stroke={LINE} strokeWidth={THIN * 2} strokeDasharray="0.15 0.08" />
+    case 'terrace':
+      return <g opacity={0.35}><clipPath id={`clip-${r.floor}-${r.id}`}><rect x={left} y={top} width={w} height={d} /></clipPath>
+        <g clipPath={`url(#clip-${r.floor}-${r.id})`}>{Array.from({ length: Math.ceil((w + d) / 0.6) }, (_, i) => <line key={i} x1={left + i * 0.6} y1={top} x2={left + i * 0.6 - d} y2={bottom} {...st} />)}</g></g>
+    case 'upper':
+      return <g><rect x={cx - Math.min(1, w * 0.35)} y={top + 0.1} width={Math.min(2, w * 0.7)} height={0.75} rx={0.08} {...st} fill="#dfe6e8" /><rect x={cx - 0.4} y={top + 1.1} width={0.8} height={0.45} rx={0.06} {...st} /></g>
     default:
       return null
   }

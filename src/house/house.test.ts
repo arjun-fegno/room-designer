@@ -4,7 +4,7 @@ import { byId, inCategory } from '../lib/catalogue.ts'
 import { GROUPS, SETBACK, checkPlot, ftIn, openings, reachable, costOf, groupOf, houseLines, houseTotals, makeHousePlan, makeHousePlans, needs, planFor, plansFor, qtyOf } from './house.ts'
 import type { Bhk, HousePlan, Plot } from './house.ts'
 
-const plot = (widthFt: number, depthFt: number, bedrooms: Bhk = 3): Plot => ({ widthFt, depthFt, facing: 'East', bedrooms })
+const plot = (widthFt: number, depthFt: number, bedrooms: Bhk = 3, floors: 1 | 2 = 1): Plot => ({ widthFt, depthFt, facing: 'East', bedrooms, floors })
 
 // Wrong plot sizes are refused with a message saying what to enter
 for (const [w, d] of [[0, 60], [40, 0], [-10, 60], [40, -5], [NaN, 60], [40, Infinity]]) assert.match(checkPlot(plot(w, d))!, /Enter the plot (width|depth) in feet/, `refused ${w}×${d}`)
@@ -81,8 +81,8 @@ for (const pl of makeHousePlans(800000, 'modern', p3, { kitchen: { kitchenFaucet
 assert.notEqual(makeHousePlan('value', 800000, 'modern', p3, { kitchen: { kitchenFaucet: wc.id } }).design.kitchen!.kitchenFaucet, wc.id, 'wrong-category pick ignored')
 
 // Doors and windows: every room can be reached from the entrance, on every plan and plot size
-for (const [w, d] of [[30, 45], [40, 60], [45, 70], [60, 80], [200, 300]]) for (const bhk of [2, 3, 4] as Bhk[]) {
-  const p = planFor(plot(w, d, bhk), bhk).plan
+for (const floors of [1, 2] as const) for (const [w, d] of [[25, 40], [30, 45], [40, 60], [45, 70], [60, 80], [200, 300]]) for (const bhk of [2, 3, 4] as Bhk[]) {
+  const p = planFor(plot(w, d, bhk, floors), bhk).plan
   if (!p) continue
   const ops = openings(p)
   const seen = reachable(p, ops)
@@ -93,15 +93,36 @@ for (const [w, d] of [[30, 45], [40, 60], [45, 70], [60, 80], [200, 300]]) for (
   for (const r of p.rooms.filter(x => x.type === 'bath')) assert.equal(ops.filter(o => o.kind === 'door' && o.rooms.includes(r.id)).length, 1, `${r.name} has exactly one door`)
   for (const r of p.rooms.filter(x => x.type === 'bedroom')) {
     const ways = ops.filter(o => o.kind === 'door' && o.rooms.includes(r.id)).map(o => p.rooms.find(x => x.id === o.rooms.find(id => id !== r.id))!.type)
-    assert.ok(ways.some(t => t === 'living' || t === 'dining'), `${r.name} opens onto the living or dining area, not through another room`)
+    assert.ok(ways.some(t => t === 'living' || t === 'dining' || t === 'passage'), `${r.name} opens onto the living, dining or upstairs passage, not through another room`)
   }
   for (const o of ops) {
     const inside = (r: { x: number; y: number; w: number; d: number }) => o.x >= r.x - 0.06 && o.x <= r.x + r.w + 0.06 && o.y >= r.y - 0.06 && o.y <= r.y + r.d + 0.06
-    for (const id of o.rooms) assert.ok(inside(p.rooms.find(r => r.id === id)!), `${o.kind} sits on the wall of ${id}`)
+    for (const id of o.rooms) { const r = p.rooms.find(x => x.id === id)!; assert.ok(inside(r) && r.floor === o.floor, `${o.kind} sits on the wall of ${id}, on its floor`) }
     if (o.kind === 'window') assert.ok(o.x < 0.06 || o.y < 0.06 || Math.abs(o.x - p.width) < 0.06 || Math.abs(o.y - p.depth) < 0.06, 'windows only on outside walls')
-    assert.ok(o.width > 0.5 && o.width <= 1.5, 'sensible opening width')
+    assert.ok(o.width > 0.5 && o.width <= (o.kind === 'gate' ? 2.7 : 1.5), 'sensible opening width')
   }
 }
+// Two floors (G+1): fits a small 25×40 ft plot that a single floor cannot, stairs line up, bedrooms are upstairs
+assert.ok(!planFor(plot(25, 40, 3, 1), 3).plan, '3 BHK does not fit 25×40 ft on one floor')
+const g1 = planFor(plot(25, 40, 3, 2), 3).plan!
+assert.ok(g1, '3 BHK fits 25×40 ft on two floors')
+assert.equal(g1.floors, 2); assert.match(g1.name, /G\+1/)
+const onFloor = (f: 0 | 1, t: string) => g1.rooms.filter(r => r.floor === f && r.type === t)
+for (const t of ['parking', 'pooja', 'kitchen', 'bath', 'stairs', 'sitout', 'living', 'dining']) assert.equal(onFloor(0, t).length, 1, `one ${t} downstairs`)
+assert.equal(onFloor(1, 'bedroom').length, 3, 'three bedrooms upstairs'); assert.equal(onFloor(0, 'bedroom').length, 0, 'no bedroom downstairs')
+for (const t of ['balcony', 'passage', 'stairs']) assert.equal(onFloor(1, t).length, 1, `${t} upstairs`)
+const [s0, s1] = [onFloor(0, 'stairs')[0], onFloor(1, 'stairs')[0]]
+assert.deepEqual([s0.x, s0.y, s0.w, s0.d], [s1.x, s1.y, s1.w, s1.d], 'staircase in the same place on both floors')
+assert.ok(Math.abs(g1.builtUpSqft - g1.width * g1.depth * 10.7639 * 2) < 2, 'built-up area counts both floors')
+assert.equal(needs(g1, 'bath').count, 3, 'three bathrooms (one down, two up)')
+assert.ok(openings(g1).some(o => o.kind === 'gate' && o.rooms[0] === onFloor(0, 'parking')[0].id && o.y === 0), 'car parking opens to the road')
+assert.equal(qtyOf(wc, needs(g1, 'bath')), 3, 'a toilet for each bathroom on both floors')
+assert.match(planFor(plot(25, 40, 4, 2), 4).reason!, /over two floors/, '4 BHK too big for 25×40 even on two floors')
+// unknown floor counts are treated as one floor
+assert.equal(planFor({ ...plot(45, 70, 3), floors: 3 as never }, 3).plan!.floors, 1, 'odd floor count falls back to one floor')
+// small plots get smaller setbacks, so the house is wider than with the normal ones
+assert.ok(g1.width > 25 * 0.3048 - 2 * SETBACK.side, 'small plot uses the smaller side setbacks')
+
 // Sizes are shown in feet and inches
 assert.equal(ftIn(3.048), "10'"); assert.equal(ftIn(3.81), `12'-6"`); assert.equal(ftIn(0.3048), "1'")
 

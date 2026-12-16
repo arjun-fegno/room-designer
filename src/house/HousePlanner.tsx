@@ -7,15 +7,15 @@ import { WEBGL } from '../three/snapshot'
 import { ProductImg, RenderBoundary, Tag } from '../ui/common'
 import LeadForm from '../ui/LeadForm'
 import { GROUPS, catName, checkPlot, costOf, groupOf, houseLines, houseTotals, makeHousePlans, needs, plansFor, qtyOf } from './house'
-import type { Bhk, Facing, Group, HouseDesign, HousePlan, HousePlanResult, Plot } from './house'
-import PlanSvg from './PlanSvg'
+import type { Bhk, Facing, Floors, Group, HouseDesign, HousePlan, HousePlanResult, Plot } from './house'
+import { PlanFloors } from './PlanSvg'
 
 const HouseView3D = lazy(() => import('./HouseView3D'))
 const BUDGETS = [400000, 600000, 1000000]
 const unitPrice = (p: Product) => (p.category === 'floorTile' || p.category === 'wallTile' ? `${inr(p.price)}/sq.ft` : inr(p.price))
 
 export type HouseState = { plot: Plot; budget: number; style: Style; plan: HousePlan | null; design: HouseDesign }
-export const freshHouse = (): HouseState => ({ plot: { widthFt: 40, depthFt: 60, facing: 'East', bedrooms: 3 }, budget: 600000, style: 'modern', plan: null, design: {} })
+export const freshHouse = (): HouseState => ({ plot: { widthFt: 40, depthFt: 60, facing: 'East', bedrooms: 3, floors: 1 }, budget: 600000, style: 'modern', plan: null, design: {} })
 
 export default function HousePlanner({ home, notify }: { home: () => void; notify: (t: string, tone?: 'good' | 'bad') => void }) {
   const [h, setH] = useState<HouseState>(freshHouse)
@@ -77,6 +77,10 @@ function PlotStep({ h, update, back, next }: { h: HouseState; update: (p: Partia
         <fieldset className="text-sm"><legend className="text-ink-2">House facing</legend>
           <div className="mt-1 flex flex-wrap gap-1.5">{(['North', 'East', 'South', 'West'] as Facing[]).map(f => <button key={f} onClick={() => set({ facing: f })} aria-pressed={h.plot.facing === f} className={`chip ${h.plot.facing === f ? 'border-forest bg-forest text-white' : 'border-line bg-white'}`}>{f}</button>)}</div>
         </fieldset>
+        <fieldset className="text-sm sm:col-span-2"><legend className="text-ink-2">Floors</legend>
+          <div className="mt-1 flex flex-wrap gap-1.5">{([[1, 'Single floor'], [2, 'Two floors (G+1) with stairs']] as [Floors, string][]).map(([f, l]) => <button key={f} onClick={() => set({ floors: f })} aria-pressed={(h.plot.floors ?? 1) === f} className={`chip ${(h.plot.floors ?? 1) === f ? 'border-forest bg-forest text-white' : 'border-line bg-white'}`}>{l}</button>)}</div>
+          <p className="mt-1 text-xs text-ink-3">{(h.plot.floors ?? 1) === 2 ? 'Car parking, pooja, kitchen and a common bathroom downstairs; bedrooms, family living and balcony upstairs.' : 'Everything on one level, with a pooja room in 3 and 4 BHK plans.'}</p>
+        </fieldset>
         <fieldset className="text-sm"><legend className="text-ink-2">Bedrooms</legend>
           <div className="mt-1 flex gap-1.5">{([2, 3, 4] as Bhk[]).map(b => <button key={b} onClick={() => set({ bedrooms: b })} aria-pressed={h.plot.bedrooms === b} className={`chip ${h.plot.bedrooms === b ? 'border-forest bg-forest text-white' : 'border-line bg-white'}`}>{b} BHK</button>)}</div>
         </fieldset>
@@ -113,6 +117,7 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
     <section className="fade-up">
       <span className="label">Step 2 of 4</span>
       <h1 className="mt-2 font-serif text-3xl md:text-4xl">Choose a floor plan</h1>
+      {h.plot.floors === 2 && <p className="mt-1 text-sm font-medium text-forest">Two floors (G+1): ground floor on the left, first floor on the right.</p>}
       <p className="mt-2 text-ink-2">Concept plans for your {h.plot.widthFt}×{h.plot.depthFt} ft plot, {h.plot.facing.toLowerCase()} facing, after building setbacks. An architect prepares the final approved plan.</p>
       {!ready ? (
         <div className="mt-10 grid place-items-center gap-3 py-16 text-ink-2"><Loader2 className="animate-spin text-brass" size={32} /><p>Fitting rooms to your plot…</p></div>
@@ -122,8 +127,8 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
             <div key={r.bhk} className={`card fade-up flex flex-col p-4 ${r.bhk === h.plot.bedrooms && r.plan ? 'border-forest ring-1 ring-forest' : ''} ${r.plan ? '' : 'opacity-60'}`}>
               <div className="flex items-center justify-between"><h2 className="font-serif text-2xl">{r.bhk} BHK</h2>{r.bhk === h.plot.bedrooms && r.plan && <Tag tone="brass">Your choice</Tag>}</div>
               {r.plan ? <>
-                <p className="text-sm text-ink-3">{r.plan.builtUpSqft.toLocaleString('en-IN')} sq.ft · {((n: number) => `${n} bathroom${n === 1 ? '' : 's'}`)(r.plan.rooms.filter(x => x.type === 'bath').length)}</p>
-                <PlanSvg plan={r.plan} className="mt-3 aspect-square w-full rounded-xl bg-paper" />
+                <p className="text-sm text-ink-3">{r.plan.builtUpSqft.toLocaleString('en-IN')} sq.ft{r.plan.floors === 2 ? ' over 2 floors' : ''} · {((n: number) => `${n} bathroom${n === 1 ? '' : 's'}`)(r.plan.rooms.filter(x => x.type === 'bath').length)}</p>
+                <PlanFloors plan={r.plan} compact={r.plan.floors === 2} className={`mt-3 w-full rounded-xl bg-paper ${r.plan.floors === 2 ? 'grid-cols-2' : 'aspect-square'}`} />
                 <button className="btn-primary mt-4 w-full" onClick={() => pick(r.plan!)}>Use this plan <ArrowRight size={16} /></button>
               </> : <p className="mt-3 rounded-xl bg-cream p-3 text-sm text-ink-2">{r.reason}</p>}
             </div>
@@ -137,7 +142,9 @@ function PlansStep({ h, update, back, next }: { h: HouseState; update: (p: Parti
 
 /* ---------- 3. Design ---------- */
 function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: HousePlan; update: (p: Partial<HouseState>) => void; notify: (t: string, tone?: 'good' | 'bad') => void; quote: () => void }) {
-  const [sel, setSel] = useState<string | null>(null)
+  const [sel, setSelRaw] = useState<string | null>(null)
+  const [floor, setFloor] = useState<0 | 1>(0)
+  const setSel = (id: string | null) => { setSelRaw(id); const r = plan.rooms.find(x => x.id === id); if (r) setFloor(r.floor) }
   const [opened] = useState(() => Date.now())
   // the click that chose the plan can land on the 3D view as it appears; ignore picks in its first moment
   const pick = (id: string | null) => { if (Date.now() - opened > 600) setSel(id) }
@@ -171,12 +178,17 @@ function DesignStep({ h, plan, update, notify, quote }: { h: HouseState; plan: H
               {WEBGL && <button role="tab" aria-selected={view === '3d'} onClick={() => setView('3d')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === '3d' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><Box size={15} />3D home</button>}
               <button role="tab" aria-selected={view === 'plan'} onClick={() => setView('plan')} className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${view === 'plan' ? 'bg-forest text-white' : 'text-ink-2 hover:bg-cream'}`}><LayoutGrid size={15} />Floor plan</button>
             </div>
-            <span className="text-xs text-ink-3">{sel ? 'Click outside the house to see it all' : 'Click a room to design it'}</span>
+            {plan.floors === 2 && view === '3d' && (
+              <div className="flex rounded-full bg-cream p-0.5 text-xs" role="radiogroup" aria-label="Floor">
+                {(['Ground', 'First'] as const).map((l, f) => <button key={l} role="radio" aria-checked={floor === f} onClick={() => { setFloor(f as 0 | 1); setSelRaw(null) }} className={`rounded-full px-3 py-1 ${floor === f ? 'bg-forest text-white' : 'text-ink-2'}`}>{l} floor</button>)}
+              </div>
+            )}
+            <span className="hidden text-xs text-ink-3 sm:inline">{sel ? 'Click outside the house to see it all' : 'Click a room to design it'}</span>
           </div>
           <div className="relative aspect-[4/3] w-full bg-sand lg:aspect-auto lg:h-[calc(100vh-230px)] lg:min-h-[480px]">
             {view === '3d'
-              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} design={h.design} selected={sel} onPick={pick} /></Suspense></RenderBoundary>
-              : <PlanSvg plan={plan} selected={sel} onPick={setSel} className="h-full w-full p-4" />}
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} floor={floor} design={h.design} selected={sel} onPick={pick} /></Suspense></RenderBoundary>
+              : <PlanFloors plan={plan} selected={sel} onPick={setSel} className={`h-full w-full p-4 ${plan.floors === 2 ? 'sm:grid-cols-2' : ''}`} />}
           </div>
         </div>
 
@@ -301,7 +313,7 @@ function QuoteStep({ h, plan, back, restart }: { h: HouseState; plan: HousePlan;
         <div>
           <span className="label">Interio AI · Whole-home quote</span>
           <h1 className="mt-2 font-serif text-3xl md:text-4xl">{plan.name} home · {plan.builtUpSqft.toLocaleString('en-IN')} sq.ft</h1>
-          <p className="mt-1 text-ink-2">{h.plot.widthFt}×{h.plot.depthFt} ft plot · {h.plot.facing} facing · {STYLES.find(s => s.id === h.style)!.name}</p>
+          <p className="mt-1 text-ink-2">{plan.floors === 2 ? 'Two floors (G+1) · ' : ''}{h.plot.widthFt}×{h.plot.depthFt} ft plot · {h.plot.facing} facing · {STYLES.find(s => s.id === h.style)!.name}</p>
         </div>
         <div className="sm:text-right"><div className="label">Products total</div><div className="font-serif text-4xl tabular-nums">{inr(t.total)}</div><div className={t.over ? 'text-bad' : 'text-good'}>{t.over ? `${inr(-t.remaining)} over` : `${inr(t.remaining)} under`} your {inr(h.budget)} budget</div></div>
       </header>
@@ -328,7 +340,7 @@ function QuoteStep({ h, plan, back, restart }: { h: HouseState; plan: HousePlan;
           {!ls.length && <p className="card p-6 text-center text-ink-3">No products chosen yet. Go back and design your rooms.</p>}
         </div>
         <div className="space-y-4">
-          <div className="card p-3"><PlanSvg plan={plan} className="aspect-square w-full" /></div>
+          <div className="card p-3"><PlanFloors plan={plan} className="w-full" /></div>
           <p className="text-xs text-ink-3">Concept floor plan, not for construction; an architect prepares the approved plan. {PRICE_NOTE}. Excludes labour, plumbing, electrical work and delivery. Tile quantities include 10% wastage.</p>
         </div>
       </div>

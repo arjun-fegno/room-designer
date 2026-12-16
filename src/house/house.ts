@@ -5,13 +5,14 @@ import type { Category, Product, Style } from '../lib/catalogue.ts'
 import { CAP, SCORE, WASTAGE, styleFit } from '../lib/engine.ts'
 import type { Design, PlanKind } from '../lib/engine.ts'
 
-export type RoomType = 'sitout' | 'living' | 'dining' | 'kitchen' | 'bedroom' | 'bath' | 'work'
+export type RoomType = 'sitout' | 'living' | 'dining' | 'kitchen' | 'bedroom' | 'bath' | 'work' | 'pooja' | 'parking' | 'stairs' | 'passage' | 'balcony' | 'terrace' | 'upper'
 // x across the plot (m), y from the front (road side) to the back (m)
-export type HouseRoom = { id: string; type: RoomType; name: string; x: number; y: number; w: number; d: number }
+export type HouseRoom = { id: string; type: RoomType; name: string; floor: 0 | 1; x: number; y: number; w: number; d: number }
 export type Facing = 'North' | 'East' | 'South' | 'West'
-export type Plot = { widthFt: number; depthFt: number; facing: Facing; bedrooms: Bhk }
+export type Floors = 1 | 2
+export type Plot = { widthFt: number; depthFt: number; facing: Facing; bedrooms: Bhk; floors?: Floors }
 export type Bhk = 2 | 3 | 4
-export type HousePlan = { bhk: Bhk; name: string; rooms: HouseRoom[]; width: number; depth: number; builtUpSqft: number }
+export type HousePlan = { bhk: Bhk; floors: Floors; name: string; rooms: HouseRoom[]; width: number; depth: number; builtUpSqft: number }
 export type PlanResult = { bhk: Bhk; plan?: HousePlan; reason?: string }
 
 // Rooms of one kind share their products: one floor tile for living areas and bedrooms, one set for all bathrooms.
@@ -27,18 +28,35 @@ export const groupOf = (t: RoomType): Group => (t === 'bath' ? 'bath' : t === 'k
 const FT = 0.3048, SQFT = 10.7639
 // Simplified Kerala building-rule setbacks. A concept plan only: an architect draws the approved plan.
 export const SETBACK = { front: 3, rear: 1.5, side: 1 }
-const AREA: Record<Bhk, { min: number; target: number }> = { 2: { min: 650, target: 950 }, 3: { min: 1000, target: 1350 }, 4: { min: 1400, target: 1850 } } // sq.ft, single floor
+export const SMALL_PLOT_SETBACK = { front: 1.5, rear: 1, side: 0.6 } // plots under 2,000 sq.ft get smaller setbacks
+export const setbacksFor = (p: Plot) => (p.widthFt * p.depthFt < 2000 ? SMALL_PLOT_SETBACK : SETBACK)
+// built-up area in sq.ft: the minimum the rooms need, and a sensible size the house stops growing at
+const AREA: Record<Floors, Record<Bhk, { min: number; target: number }>> = {
+  1: { 2: { min: 650, target: 950 }, 3: { min: 1000, target: 1350 }, 4: { min: 1400, target: 1850 } },
+  2: { 2: { min: 900, target: 1300 }, 3: { min: 1200, target: 1700 }, 4: { min: 1500, target: 2200 } },
+}
+const PASSAGE = 1 // m, upstairs corridor
 export const MAX_PLOT_FT = 300
 
 // Columns across the house (left to right): [width share, [room type, depth share from the front]...].
 // Living and dining run down the middle (or right) so every room opens onto them, like a real Kerala plan.
-type Column = [number, [RoomType, number][]]
-const TEMPLATES: Record<Bhk, Column[]> = {
+// A column marked `true` gives up 1 m on its right to an upstairs passage that every room opens onto.
+type Column = [number, [RoomType, number][], boolean?]
+const ONE_FLOOR: Record<Bhk, Column[]> = {
   2: [[0.45, [['bedroom', 0.38], ['bath', 0.14], ['bedroom', 0.33], ['work', 0.15]]], [0.55, [['sitout', 0.15], ['living', 0.45], ['dining', 0.2], ['kitchen', 0.2]]]],
-  3: [[0.32, [['bedroom', 0.4], ['bath', 0.15], ['bedroom', 0.45]]], [0.36, [['sitout', 0.16], ['living', 0.42], ['dining', 0.42]]], [0.32, [['bedroom', 0.38], ['bath', 0.14], ['kitchen', 0.3], ['work', 0.18]]]],
-  4: [[0.32, [['bedroom', 0.3], ['bath', 0.12], ['bedroom', 0.3], ['bedroom', 0.28]]], [0.36, [['sitout', 0.14], ['living', 0.4], ['dining', 0.46]]], [0.32, [['bedroom', 0.34], ['bath', 0.14], ['kitchen', 0.32], ['work', 0.2]]]],
+  3: [[0.32, [['bedroom', 0.4], ['bath', 0.15], ['bedroom', 0.45]]], [0.36, [['sitout', 0.16], ['living', 0.36], ['dining', 0.38], ['pooja', 0.1]]], [0.32, [['bedroom', 0.38], ['bath', 0.14], ['kitchen', 0.3], ['work', 0.18]]]],
+  4: [[0.32, [['bedroom', 0.3], ['bath', 0.12], ['bedroom', 0.3], ['bedroom', 0.28]]], [0.36, [['sitout', 0.14], ['living', 0.36], ['dining', 0.4], ['pooja', 0.1]]], [0.32, [['bedroom', 0.34], ['bath', 0.14], ['kitchen', 0.32], ['work', 0.2]]]],
 }
-const LABEL: Record<RoomType, string> = { sitout: 'Sit-out', living: 'Living', dining: 'Dining', kitchen: 'Kitchen', bedroom: 'Bedroom', bath: 'Bathroom', work: 'Work area' }
+// Two floors: the same ground floor for every size (car parking, pooja, kitchen, a common bathroom); bedrooms upstairs.
+// The staircase sits in the same place on both floors.
+const GROUND: Column[] = [[0.625, [['sitout', 0.16], ['living', 0.36], ['dining', 0.4], ['pooja', 0.08]]], [0.375, [['parking', 0.2], ['stairs', 0.26], ['kitchen', 0.34], ['bath', 0.2]]]]
+const UP_RIGHT: Column = [0.375, [['balcony', 0.2], ['stairs', 0.26], ['bath', 0.14], ['bedroom', 0.4]]]
+const TWO_FLOORS: Record<Bhk, Column[]> = {
+  2: [[0.625, [['bedroom', 0.5], ['upper', 0.5]], true], UP_RIGHT],
+  3: [[0.625, [['bedroom', 0.45], ['bath', 0.15], ['bedroom', 0.4]], true], UP_RIGHT],
+  4: [[0.625, [['bedroom', 0.34], ['bath', 0.12], ['bedroom', 0.28], ['bedroom', 0.26]], true], UP_RIGHT],
+}
+const LABEL: Record<RoomType, string> = { sitout: 'Sit-out', living: 'Living', dining: 'Dining', kitchen: 'Kitchen', bedroom: 'Bedroom', bath: 'Bathroom', work: 'Work area', pooja: 'Pooja', parking: 'Car parking', stairs: 'Staircase', passage: 'Passage', balcony: 'Balcony', terrace: 'Open terrace', upper: 'Family living' }
 const round = (n: number) => Math.round(n * 100) / 100
 
 export function checkPlot(p: Plot): string | null {
@@ -53,35 +71,43 @@ export function checkPlot(p: Plot): string | null {
 export function planFor(plot: Plot, bhk: Bhk): PlanResult {
   const bad = checkPlot(plot)
   if (bad) return { bhk, reason: bad }
-  let W = plot.widthFt * FT - 2 * SETBACK.side
-  let D = plot.depthFt * FT - SETBACK.front - SETBACK.rear
+  const floors: Floors = plot.floors === 2 ? 2 : 1
+  const sb = setbacksFor(plot)
+  const maxD = plot.depthFt * FT - sb.front - sb.rear
+  let W = plot.widthFt * FT - 2 * sb.side
+  let D = maxD
   if (W < 6 || D < 6) return { bhk, reason: 'The plot is too narrow once the building setbacks are left' }
-  const area = W * D * SQFT
-  if (area < AREA[bhk].min) return { bhk, reason: `Needs about ${AREA[bhk].min} sq.ft; this plot allows ${Math.floor(area)} sq.ft on one floor` }
-  if (area > AREA[bhk].target) { // big plot: keep a sensible house size (a little deeper than wide), the rest is garden
-    const m2 = AREA[bhk].target / SQFT
+  const area = W * D * SQFT * floors
+  const need = AREA[floors][bhk]
+  if (area < need.min) return { bhk, reason: `Needs about ${need.min} sq.ft${floors === 2 ? ' over two floors' : ''}; this plot allows ${Math.floor(area)} sq.ft${floors === 2 ? '' : ' on one floor'}` }
+  if (area > need.target) { // big plot: keep a sensible house size (a little deeper than wide), the rest is garden
+    const m2 = need.target / SQFT / floors
     W = Math.min(W, Math.sqrt(m2 * 0.85)); D = m2 / W
-    if (D > plot.depthFt * FT - SETBACK.front - SETBACK.rear) { D = plot.depthFt * FT - SETBACK.front - SETBACK.rear; W = m2 / D }
+    if (D > maxD) { D = maxD; W = m2 / D }
   }
-  const rooms: HouseRoom[] = []
-  const counts: Partial<Record<RoomType, number>> = {}
-  const total: Partial<Record<RoomType, number>> = {}
-  for (const [, cells] of TEMPLATES[bhk]) for (const [t] of cells) total[t] = (total[t] ?? 0) + 1
-  // number rooms front to back, left to right, so "Bedroom 1" is the front one
-  const cells: { type: RoomType; x: number; y: number; w: number; d: number }[] = []
-  let x = 0
-  for (const [share, col] of TEMPLATES[bhk]) {
-    const w = W * share
-    let y = 0
-    for (const [type, ds] of col) { cells.push({ type, x, y, w, d: D * ds }); y += D * ds }
-    x += w
+  const cells: Omit<HouseRoom, 'id' | 'name'>[] = []
+  const lay = (cols: Column[], floor: 0 | 1) => {
+    let x = 0
+    for (const [share, col, passage] of cols) {
+      const w = W * share - (passage ? PASSAGE : 0)
+      let y = 0
+      for (const [type, ds] of col) { cells.push({ type, floor, x, y, w, d: D * ds }); y += D * ds }
+      x += w
+      if (passage) { cells.push({ type: 'passage', floor, x, y: 0, w: PASSAGE, d: D }); x += PASSAGE }
+    }
   }
-  cells.sort((a, b) => a.y - b.y || a.x - b.x)
-  for (const c of cells) {
+  if (floors === 1) lay(ONE_FLOOR[bhk], 0)
+  else { lay(GROUND, 0); lay(TWO_FLOORS[bhk], 1) }
+  // number rooms ground floor first, then front to back, left to right, so "Bedroom 1" is downstairs at the front
+  cells.sort((a, b) => a.floor - b.floor || a.y - b.y || a.x - b.x)
+  const total: Partial<Record<RoomType, number>> = {}, counts: Partial<Record<RoomType, number>> = {}
+  for (const c of cells) total[c.type] = (total[c.type] ?? 0) + 1
+  const rooms: HouseRoom[] = cells.map(c => {
     const n = (counts[c.type] = (counts[c.type] ?? 0) + 1)
-    rooms.push({ id: `${c.type}${n}`, type: c.type, name: total[c.type]! > 1 ? `${LABEL[c.type]} ${n}` : LABEL[c.type], x: round(c.x), y: round(c.y), w: round(c.w), d: round(c.d) })
-  }
-  return { bhk, plan: { bhk, name: `${bhk} BHK`, rooms, width: round(W), depth: round(D), builtUpSqft: Math.round(W * D * SQFT) } }
+    return { id: `${c.type}${n}`, type: c.type, name: total[c.type]! > 1 && c.type !== 'stairs' ? `${LABEL[c.type]} ${n}` : LABEL[c.type], floor: c.floor, x: round(c.x), y: round(c.y), w: round(c.w), d: round(c.d) }
+  })
+  const open = rooms.filter(r => r.type === 'terrace').reduce((s, r) => s + r.w * r.d, 0)
+  return { bhk, plan: { bhk, floors, name: `${bhk} BHK${floors === 2 ? ' · G+1' : ''}`, rooms, width: round(W), depth: round(D), builtUpSqft: Math.round((W * D * floors - open) * SQFT) } }
 }
 
 export const plansFor = (plot: Plot) => ([2, 3, 4] as Bhk[]).map(b => planFor(plot, b))
@@ -164,14 +190,17 @@ export const makeHousePlans = (budget: number, style: Style, plan: HousePlan, pi
 export const catName = (c: Category) => CATEGORIES.find(x => x.id === c)!.name
 
 /* ---------- Doors and windows ---------- */
-export type Opening = { kind: 'door' | 'window' | 'entrance'; axis: 'x' | 'y'; x: number; y: number; width: number; rooms: string[] }
+export type Opening = { kind: 'door' | 'window' | 'entrance' | 'gate'; floor: 0 | 1; axis: 'x' | 'y'; x: number; y: number; width: number; rooms: string[] }
 // axis 'x': the opening runs along x (on a wall at constant y); 'y': along y (on a wall at constant x). x, y = centre.
 const EPS = 0.05
 const DOOR_TO: Partial<Record<RoomType, RoomType[]>> = { // who each room opens into, best first
   sitout: ['living'], dining: ['living', 'kitchen'], kitchen: ['dining', 'living', 'work'], work: ['kitchen', 'dining'],
-  bedroom: ['dining', 'living', 'bedroom', 'kitchen'], bath: ['bedroom', 'dining', 'living', 'kitchen'],
+  bedroom: ['dining', 'living', 'passage', 'upper', 'bedroom', 'kitchen'], bath: ['bedroom', 'dining', 'living', 'kitchen'],
+  pooja: ['dining', 'living'], parking: ['sitout'], stairs: ['living', 'dining', 'passage'], upper: ['passage'],
+  balcony: ['passage', 'upper', 'bedroom'], terrace: ['passage', 'upper'],
 }
 function shared(a: HouseRoom, b: HouseRoom): { axis: 'x' | 'y'; x: number; y: number; len: number } | null {
+  if (a.floor !== b.floor) return null
   for (const [ea, eb] of [[a.x + a.w, b.x], [b.x + b.w, a.x]]) if (Math.abs(ea - eb) < EPS) {
     const lo = Math.max(a.y, b.y), hi = Math.min(a.y + a.d, b.y + b.d)
     if (hi - lo > EPS) return { axis: 'y', x: ea, y: (lo + hi) / 2, len: hi - lo }
@@ -198,22 +227,24 @@ export function openings(plan: HousePlan): Opening[] {
       if (r.type === 'bath' && out.some(d => d.kind === 'door' && d.rooms.includes(r.id))) break
       if (!n) continue
       const width = r.type === 'bath' ? 0.75 : 0.9
-      out.push({ kind: 'door', axis: n.s!.axis, x: n.s!.x, y: n.s!.y, width, rooms: [r.id, n.o.id] })
+      out.push({ kind: 'door', floor: r.floor, axis: n.s!.axis, x: n.s!.x, y: n.s!.y, width, rooms: [r.id, n.o.id] })
       linked.add(key(r.id, n.o.id))
       break
     }
   }
   const front = plan.rooms.find(r => r.type === 'sitout') ?? plan.rooms.find(r => r.type === 'living')!
-  out.push({ kind: 'entrance', axis: 'x', x: front.x + front.w / 2, y: 0, width: 1.1, rooms: [front.id] })
+  out.push({ kind: 'entrance', floor: 0, axis: 'x', x: front.x + front.w / 2, y: 0, width: 1.1, rooms: [front.id] })
+  // the car drives in from the road
+  for (const r of plan.rooms.filter(x => x.type === 'parking' && x.y < EPS)) out.push({ kind: 'gate', floor: 0, axis: 'x', x: r.x + r.w / 2, y: 0, width: Math.min(2.7, r.w * 0.85), rooms: [r.id] })
   // windows on outside walls (not the sit-out, which is open, and not where the entrance is)
   for (const r of plan.rooms) {
-    if (r.type === 'sitout' || r.type === 'work') continue
+    if (['sitout', 'work', 'parking', 'stairs', 'passage', 'balcony', 'terrace'].includes(r.type)) continue
     const edges: [boolean, 'x' | 'y', number, number, number][] = [
       [r.y < EPS && r.id !== front.id, 'x', r.x + r.w / 2, 0, r.w], [Math.abs(r.y + r.d - plan.depth) < EPS, 'x', r.x + r.w / 2, plan.depth, r.w],
       [r.x < EPS, 'y', 0, r.y + r.d / 2, r.d], [Math.abs(r.x + r.w - plan.width) < EPS, 'y', plan.width, r.y + r.d / 2, r.d],
     ]
     for (const [outside, axis, x, y, len] of edges) if (outside && len >= 1.2)
-      out.push({ kind: 'window', axis, x, y, width: r.type === 'bath' ? 0.6 : Math.min(1.5, len * 0.45), rooms: [r.id] })
+      out.push({ kind: 'window', floor: r.floor, axis, x, y, width: r.type === 'bath' ? 0.6 : Math.min(1.5, len * 0.45), rooms: [r.id] })
   }
   return out
 }
@@ -225,6 +256,8 @@ export function reachable(plan: HousePlan, ops = openings(plan)) {
   for (let grew = true; grew;) {
     grew = false
     for (const d of ops) if (d.kind === 'door' && d.rooms.some(id => seen.has(id))) for (const id of d.rooms) if (!seen.has(id)) { seen.add(id); grew = true }
+    // the staircase joins the floors
+    if (plan.rooms.some(r => r.type === 'stairs' && seen.has(r.id))) for (const r of plan.rooms) if (r.type === 'stairs' && !seen.has(r.id)) { seen.add(r.id); grew = true }
   }
   return seen
 }
