@@ -100,7 +100,7 @@ function RoomWalls({ r, ops, wallVis, paint }: { r: HouseRoom; ops: Opening[]; w
   return <>{parts}</>
 }
 
-function WalkRoom({ r, plan, design, ops }: { r: HouseRoom; plan: HousePlan; design: HouseDesign; ops: Opening[] }) {
+export function WalkRoom({ r, plan, design, ops }: { r: HouseRoom; plan: HousePlan; design: HouseDesign; ops: Opening[] }) {
   const g = groupOf(r.type)
   const floor = vis(design[g]?.floorTile)
   const wall = g === 'bath' || g === 'kitchen' ? vis(design[g]?.wallTile) : undefined

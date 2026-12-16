@@ -5,7 +5,8 @@ import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postproces
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
 import { openings, setbacksFor } from './house'
-import type { HousePlan, Opening, Plot } from './house'
+import type { HouseDesign, HousePlan, Opening, Plot } from './house'
+import { WalkRoom } from './HouseWalk3D'
 
 // The finished house seen from outside, built from the same plan: walls with the plan's windows and doors,
 // both floors, a Kerala-style sloped tiled roof, sunshades over windows, car porch, compound wall and garden.
@@ -166,7 +167,7 @@ function RoofMat() {
 }
 
 
-export default function HouseExterior3D({ plan, plot }: { plan: HousePlan; plot: Plot }) {
+export default function HouseExterior3D({ plan, plot, design }: { plan: HousePlan; plot: Plot; design: HouseDesign }) {
   const ops = useMemo(() => openings(plan), [plan])
   const sb = setbacksFor(plot)
   const pw = plot.widthFt * FT, pd = plot.depthFt * FT
@@ -197,13 +198,14 @@ export default function HouseExterior3D({ plan, plot }: { plan: HousePlan; plot:
       {[[-pw / 2, gateX - 1.8], [gateX + 1.8, pw / 2]].map(([a, b], i) => b - a > 0.1 && <WallBlock key={i} p={[(a + b) / 2, 0.6, front]} s={[b - a, 1.2, 0.2]} c="#e6dfd2" />)}
       {[gateX - 1.8, gateX + 1.8].map(x => <Block key={x} p={[x, 0.75, front]} s={[0.35, 1.5, 0.35]} c={ACCENT} />)}
 
+      {/* the rooms inside, as in the walkthrough: seen through windows, the sit-out, porch and balcony */}
+      {plan.rooms.map(r => <group key={r.id} position-y={PL + r.floor * (FH + 0.095) + 0.005}><WalkRoom r={r} plan={plan} design={design} ops={ops} /></group>)}
       {/* the house */}
       <group position={[0, 0, 0]}>
         <Block p={[0, PL / 2, 0]} s={[plan.width + 0.3, PL, plan.depth + 0.3]} c="#9c958a" />
         {([0, 1] as const).slice(0, plan.floors).map(f => (
           <group key={f}>
             {(['front', 'back', 'left', 'right'] as Side[]).map(s => <Wall key={s} plan={plan} ops={ops} floor={f} side={s} />)}
-            <Block p={[0, PL + f * FH + 0.02, 0]} s={[plan.width - 0.05, 0.04, plan.depth - 0.05]} c="#3c3a37" />
             {f === 1 && <Block p={[0, PL + FH, 0]} s={[plan.width + 0.5, 0.18, plan.depth + 0.5]} c={WALL} />}
           </group>
         ))}

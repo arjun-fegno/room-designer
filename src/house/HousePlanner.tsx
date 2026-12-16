@@ -248,7 +248,7 @@ function DesignStep({ h, plan, update, notify, quote, view, setView }: { h: Hous
             {view === 'walk'
               ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseWalk3D plan={plan} design={h.design} budget={h.budget} onChange={setProduct} /></Suspense></RenderBoundary>
               : view === 'outside'
-              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseExterior3D plan={plan} plot={h.plot} /></Suspense></RenderBoundary>
+              ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseExterior3D plan={plan} plot={h.plot} design={h.design} /></Suspense></RenderBoundary>
               : view === '3d'
               ? <RenderBoundary><Suspense fallback={<div className="skeleton h-full w-full" />}><HouseView3D plan={plan} floor={floor} design={h.design} selected={sel} onPick={id => { setCat(null); pick(id) }}
                 onProduct={(g, c, room) => { const r = room ?? plan.rooms.find(x => groupOf(x.type) === g && x.floor === floor)?.id; if (r) { setCat(c); setSel(r) } }} /></Suspense></RenderBoundary>
