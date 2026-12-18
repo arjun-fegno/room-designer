@@ -7,13 +7,14 @@
     "start": "test -f dist/index.html || npm run build; node --no-warnings server.ts",
     "build": "tsc --noEmit && vite build",
     "dev": "vite --port 5173",
-    "test": "export INTERIO_DATA=$(mktemp -d); node --no-warnings src/lib/engine.test.ts && node --no-warnings api/limits.test.ts && node --no-warnings api/aria.test.ts && node --no-warnings src/house/house.test.ts && node --no-warnings api/leads-house.test.ts && node --no-warnings src/house/houseAgent.test.ts && node --no-warnings src/journey/journey.test.ts && node --no-warnings src/house/planEdit.test.ts"
+    "test": "export INTERIO_DATA=$(mktemp -d); node --no-warnings src/lib/engine.test.ts && node --no-warnings api/limits.test.ts && node --no-warnings api/projects.test.ts && node --no-warnings api/aria.test.ts && node --no-warnings src/house/house.test.ts && node --no-warnings api/leads-house.test.ts && node --no-warnings src/house/houseAgent.test.ts && node --no-warnings src/journey/journey.test.ts && node --no-warnings src/house/planEdit.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@vercel/blob": "2.9.0",
     "lucide-react": "^1.91.0",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",

@@ -1,7 +1,7 @@
 // Interio AI local server: one Node process (Node 25+, no packages needed to run).
 //   /            the built app (dist/), cached hard because file names carry a hash
 //   /api/<name>  the API handlers in api/<name>.ts (Aria chat, live voice, catalogue, bids, ...)
-//   /api/projects  every project, in the local SQLite database (data/interio.db)
+//   /api/projects  every project (api/projects.ts), in the local SQLite database (data/interio.db)
 //   /files/<x>   photos and uploads, plain files in data/assets
 // Start: npm start   (builds the page if needed). Data lives in ./data (or INTERIO_DATA).
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -17,7 +17,7 @@ const PORT = Number(process.env.PORT) || 4000
 const HOST = process.env.HOST || '127.0.0.1' // this Mac only; set HOST=0.0.0.0 to open it to the local network
 const DIST = join(process.cwd(), 'dist')
 const MAX_BODY = 25 * 1024 * 1024
-const API = new Set(['aria', 'live', 'catalog', 'bid', 'design-plan', 'leads', 'speak'])
+const API = new Set(['aria', 'live', 'catalog', 'bid', 'design-plan', 'leads', 'speak', 'projects'])
 
 // First run: bring in the admin catalogue from the old project, if it was copied to data/catalog-import.json
 const IMPORT = join(db.DATA, 'catalog-import.json')
@@ -56,24 +56,6 @@ function sendFile(req: IncomingMessage, res: ServerResponse, f: string, cache: s
   createReadStream(f).pipe(res)
 }
 
-// Projects: the whole list (or 204 when nothing changed since ?rev=), save one, delete one
-async function projects(req: IncomingMessage, res: ServerResponse, id: string | undefined) {
-  if (req.method === 'GET' && !id) {
-    const r = db.rev(), since = Number(new URL(req.url!, 'http://x').searchParams.get('rev') ?? -1)
-    if (since === r) { res.writeHead(204, { 'cache-control': 'no-store' }); res.end(); return }
-    return send(res, 200, { rev: r, list: db.listProjects() }, { 'cache-control': 'no-store' })
-  }
-  if (!id || !/^[a-z0-9]{4,40}$/.test(id)) return send(res, 400, { error: 'Bad project id' })
-  if (req.method === 'PUT') {
-    const p = JSON.parse((await body(req)).toString('utf8'))
-    if (!p || p.id !== id) return send(res, 400, { error: 'Project id does not match' })
-    db.putProject(p)
-    return send(res, 200, { rev: db.rev() })
-  }
-  if (req.method === 'DELETE') { db.deleteProject(id); return send(res, 200, { rev: db.rev() }) }
-  send(res, 405, { error: 'Method not allowed' })
-}
-
 // api/<name>.ts handlers take a web Request and return a Response (same as before, now served by this process)
 async function api(req: IncomingMessage, res: ServerResponse, name: string) {
   if (!API.has(name)) return send(res, 404, 'Not found')
@@ -94,9 +76,9 @@ async function api(req: IncomingMessage, res: ServerResponse, name: string) {
 createServer(async (req, res) => {
   try {
     const path = new URL(req.url!, 'http://x').pathname
-    const pm = /^\/api\/projects(?:\/([^/]+))?\/?$/.exec(path)
-    if (pm) return await projects(req, res, pm[1])
-    const am = /^\/api\/([a-z-]+)\/?$/.exec(path)
+    const pm = /^\/api\/projects\/([^/]+)\/?$/.exec(path)
+    if (pm) req.url = `/api/projects?id=${encodeURIComponent(pm[1])}` // same as the vercel.json rewrite
+    const am = /^\/api\/([a-z-]+)\/?$/.exec(pm ? '/api/projects' : path)
     if (am) return await api(req, res, am[1])
     if (path.startsWith('/files/')) {
       const f = fileIn(db.ASSETS, path.slice(7))
