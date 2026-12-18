@@ -10,17 +10,30 @@ export type Project = { id: string; name: string; named?: boolean; kind: Kind; c
 
 const MAX = 200
 
-// Projects live in the local database (server: /api/projects). This page keeps a copy in memory so every
+// Projects live on the server (/api/projects), each under this browser's private key. This page keeps a copy in memory so every
 // read is instant; saves go to the server right after, and changes made elsewhere (the contractor portal,
 // another tab, admin) come back within ~1.5 s.
+// This browser's private key: the server shows and saves only its homes (showroom staff with the admin PIN see all)
+const OWNER = (() => {
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+  try { let k = localStorage.getItem('ird:owner'); if (!k || !/^[a-f0-9]{32}$/.test(k)) { k = fresh(); localStorage.setItem('ird:owner', k) } return k } catch { return fresh() }
+})()
+const who = (): Record<string, string> => {
+  let pin: string | null = null
+  try { pin = sessionStorage.getItem('abc-room-designer:admin-pin') } catch { /* storage blocked */ } // set by Admin.tsx after a correct PIN
+  return pin ? { 'x-owner': OWNER, 'x-admin-pin': pin } : { 'x-owner': OWNER }
+}
 let cache: Project[] = []
 let rev = -1
 let saved = -1 // newest revision our own saves produced; older answers are ignored
 const pending = new Map<string, ReturnType<typeof setTimeout>>()
 const changed = () => { window.dispatchEvent(new Event('projects')); window.dispatchEvent(new Event('storage')) }
 
+let asWho = ''
 async function pull() {
-  const r = await fetch(`api/projects?rev=${rev}`, { cache: 'no-store' })
+  const h = who()
+  if (JSON.stringify(h) !== asWho) { asWho = JSON.stringify(h); rev = -1 } // staff just signed in or out: fetch the whole list again
+  const r = await fetch(`api/projects?rev=${rev}`, { cache: 'no-store', headers: h })
   if (r.status !== 200) return
   const j = await r.json() as { rev: number; list: Project[] }
   if (j.rev < saved) return
@@ -43,7 +56,7 @@ function push(id: string) {
   pending.set(id, setTimeout(async () => {
     const p = cache.find(x => x.id === id)
     try {
-      const r = await fetch(`api/projects/${id}`, p ? { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(p) } : { method: 'DELETE' })
+      const r = await fetch(`api/projects/${id}`, p ? { method: 'PUT', headers: { ...who(), 'content-type': 'application/json' }, body: JSON.stringify(p) } : { method: 'DELETE', headers: who() })
       if (r.ok) saved = Math.max(saved, (await r.json()).rev)
     } catch { /* offline: try again shortly */ pending.delete(id); setTimeout(() => push(id), 3000); return }
     pending.delete(id)

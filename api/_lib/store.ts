@@ -69,6 +69,11 @@ export async function listProjects(): Promise<unknown[]> {
   const all = ((await redis(['HVALS', `${K}projects`]))[0] as string[]).map(s => JSON.parse(s) as { updatedAt?: number })
   return all.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)).slice(0, MAX_PROJECTS)
 }
+export async function getProject(id: string): Promise<unknown> {
+  if (!hosted()) return (await local()).getProjectRow(id)
+  const s = (await redis(['HGET', `${K}projects`, id]))[0] as string | null
+  return s ? JSON.parse(s) : null
+}
 export async function putProject(p: { id: string; updatedAt?: number }): Promise<number> {
   if (!hosted()) { const db = await local(); db.putProject(p); return db.rev() }
   const clean = await savePhotos(p)

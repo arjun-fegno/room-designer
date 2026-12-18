@@ -47,6 +47,10 @@ export function putProject(p: { id: string; updatedAt?: number }) {
     .run(clean.id, JSON.stringify(clean), clean.updatedAt ?? Date.now())
   bump()
 }
+export function getProjectRow(id: string): unknown {
+  const r = db.prepare('SELECT data FROM projects WHERE id = ?').get(id) as { data: string } | undefined
+  return r ? JSON.parse(r.data) : null
+}
 export function deleteProject(id: string) { db.prepare('DELETE FROM projects WHERE id = ?').run(id); bump() }
 
 export function getDocRow(name: string): unknown {

@@ -12,9 +12,11 @@ const store = await import('./_lib/store.ts')
 const { _resetForTests } = await import('./_lib/limit.ts')
 
 const at = (q = '') => `http://local/api/projects${q}`
-const put = (id: string, body: unknown) => PUT(new Request(at(`?id=${id}`), { method: 'PUT', headers: { 'x-real-ip': '1.1.1.1' }, body: typeof body === 'string' ? body : JSON.stringify(body) }))
-const del = (id: string) => DELETE(new Request(at(`?id=${id}`), { method: 'DELETE', headers: { 'x-real-ip': '1.1.1.1' } }))
-const list = async (rev = -1) => { const r = await GET(new Request(at(`?rev=${rev}`))); return { status: r.status, body: r.status === 200 ? await r.json() as { rev: number; list: { id: string; name: string }[] } : null } }
+const ME = 'a'.repeat(32), OTHER = 'b'.repeat(32)
+const hd = (owner: string | null, pin?: string): Record<string, string> => ({ 'x-real-ip': '1.1.1.1', ...(owner ? { 'x-owner': owner } : {}), ...(pin ? { 'x-admin-pin': pin } : {}) })
+const put = (id: string, body: unknown, h = hd(ME)) => PUT(new Request(at(`?id=${id}`), { method: 'PUT', headers: h, body: typeof body === 'string' ? body : JSON.stringify(body) }))
+const del = (id: string, h = hd(ME)) => DELETE(new Request(at(`?id=${id}`), { method: 'DELETE', headers: h }))
+const list = async (rev = -1, h = hd(ME)) => { const r = await GET(new Request(at(`?rev=${rev}`), { headers: h })); return { status: r.status, body: r.status === 200 ? await r.json() as { rev: number; list: { id: string; name: string; _owner?: string }[] } : null } }
 const home = (id: string, name: string, updatedAt: number) => ({ id, name, kind: 'ai', createdAt: 1, updatedAt })
 
 async function checks(where: string) {
@@ -49,6 +51,31 @@ async function checks(where: string) {
   assert.deepEqual((await list()).body!.list.map(p => p.id), ['haaaa1'], `${where}: removed home is gone`)
   assert.equal((await del('hbbbb2')).status, 200, `${where}: removing twice is harmless`)
   assert.equal((await del('../x')).status, 400, `${where}: removing with a bad name refused`)
+  // Another customer's browser: sees none of my homes and cannot change or remove them
+  await put('hmine5', home('hmine5', 'My home', 4000))
+  assert.deepEqual((await list(-1, hd(OTHER))).body!.list, [], `${where}: another customer sees none of my homes`)
+  r = await put('hmine5', home('hmine5', 'Taken over', 5000), hd(OTHER))
+  assert.equal(r.status, 403, `${where}: another customer cannot change my home`)
+  assert.equal((await r.json()).error, 'This home belongs to someone else')
+  assert.equal((await del('hmine5', hd(OTHER))).status, 403, `${where}: another customer cannot remove my home`)
+  assert.equal((await list()).body!.list.find(p => p.id === 'hmine5')!.name, 'My home', `${where}: my home unchanged after their tries`)
+  assert.ok((await list()).body!.list.every(p => !('_owner' in p)), `${where}: owner fingerprint never sent to the page`)
+  // A save cannot hand a home to someone else by sending its own owner field
+  await put('hmine5', { ...home('hmine5', 'My home', 4000), _owner: 'x' })
+  assert.equal((await list()).body!.list.find(p => p.id === 'hmine5')?.name, 'My home', `${where}: owner field in a save is ignored`)
+  // No key, or a malformed key: refused
+  assert.equal((await list(-1, hd(null))).status, 400, `${where}: list without a key refused`)
+  assert.equal((await list(-1, hd('short'))).status, 400, `${where}: malformed key refused`)
+  assert.equal((await put('hnew66', home('hnew66', 'x', 1), hd(null))).status, 400, `${where}: save without a key refused`)
+  // Showroom staff: see every home, edit one and it stays the customer's
+  const all = (await list(-1, hd(OTHER, PIN))).body!.list.map(p => p.id).sort()
+  assert.deepEqual(all, ['haaaa1', 'hmine5'], `${where}: staff see every home`)
+  assert.equal((await put('hmine5', home('hmine5', 'Staff note', 6000), hd(OTHER, PIN))).status, 200, `${where}: staff can update a home`)
+  assert.equal((await list()).body!.list.find(p => p.id === 'hmine5')?.name, 'Staff note', `${where}: staff edit stays with the customer`)
+  assert.deepEqual((await list(-1, hd(OTHER))).body!.list, [], `${where}: staff edit did not give the home to staff`)
+  assert.equal((await list(-1, hd(OTHER, 'wrong1'))).status, 401, `${where}: wrong staff PIN refused`)
+  _resetForTests()
+  await del('hmine5')
   // Catalogue and leads use the same store
   await store.setDoc('paints', [{ id: 'p1' }])
   assert.deepEqual(await store.getDoc('paints'), [{ id: 'p1' }], `${where}: catalogue saved`)
@@ -62,7 +89,8 @@ async function checks(where: string) {
   _resetForTests()
 }
 
-// 1. Own machine: the SQLite file
+// 1. Own machine: the SQLite file (staff PIN 0000 off Vercel)
+let PIN = '0000'
 await checks('own machine')
 
 // 2. Vercel: Upstash. A pretend Upstash answering the same REST calls.
@@ -77,6 +105,7 @@ const run = (c: (string | number)[]): unknown => {
     case 'INCR': { const n = Number(kv.get(k) ?? 0) + 1; kv.set(k, String(n)); return n }
     case 'EXPIRE': return 1
     case 'HSET': h().set(a[0], a[1]); return 1
+    case 'HGET': return h().get(a[0]) ?? null
     case 'HDEL': return h().delete(a[0]) ? 1 : 0
     case 'HVALS': return [...h().values()]
     case 'LPUSH': l().unshift(a[0]); return l().length
@@ -94,6 +123,7 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
   return new Response(JSON.stringify(out))
 }) as typeof fetch
 process.env.KV_REST_API_URL = 'https://kv.test'; process.env.KV_REST_API_TOKEN = 'secret'; process.env.VERCEL = '1'
+process.env.ADMIN_PIN = PIN = '482915'
 await checks('Vercel')
 assert.ok(calls > 0, 'Vercel: everything went to Upstash')
 assert.ok((kv.get('interio:projects') as Map<string, string>).has('haaaa1'), 'Vercel: home kept in Upstash')
