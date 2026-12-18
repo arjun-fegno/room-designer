@@ -1,0 +1,39 @@
+{
+  "name": "interio-ai",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "test -f dist/index.html || npm run build; node --no-warnings server.ts",
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite --port 5173",
+    "test": "export INTERIO_DATA=$(mktemp -d); node --no-warnings src/lib/engine.test.ts && node --no-warnings api/limits.test.ts && node --no-warnings api/aria.test.ts && node --no-warnings src/house/house.test.ts && node --no-warnings api/leads-house.test.ts && node --no-warnings src/house/houseAgent.test.ts && node --no-warnings src/journey/journey.test.ts && node --no-warnings src/house/planEdit.test.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "lucide-react": "^1.91.0",
+    "postprocessing": "^6.39.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.180.0",
+    "three-gpu-pathtracer": "0.0.23"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.180.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "description": "Interio AI: build your home by talking to Aria. Local server + SQLite + local files.",
+  "engines": {
+    "node": ">=25"
+  }
+}
