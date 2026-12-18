@@ -202,6 +202,41 @@ function reliefCanvas(v: Visual, layout: string, r: () => number) {
 }
 
 // Clone with a repeat matching a surface size in metres (relief map in userData, same transform).
+// Herringbone: planks cut from the tile's own texture, laid in the classic zig-zag. Plank = twice the tile's short edge by the short edge.
+// The canvas repeats every 8 plank widths; returns a texture sized for a w x h metre surface.
+const herring = new Map<string, THREE.CanvasTexture>()
+export function herringboneFor(v: Visual, w: number, h: number) {
+  const key = JSON.stringify(v)
+  let base = herring.get(key)
+  const src = tileTexture(v), Wm = Math.max(0.15, Math.min(src.userData.cellW as number, src.userData.cellH as number)) // plank width in metres: the tile's short edge
+  if (!base) {
+    const S = 1024, W = S / 8, img = src.image as HTMLCanvasElement
+    const c = document.createElement('canvas'); c.width = c.height = S
+    const x = c.getContext('2d')!
+    const grout = v.accent ?? '#8f8a80'
+    const plank = (px: number, py: number, vert: boolean, n: number) => {
+      x.save(); x.beginPath(); x.rect(px, py, vert ? W : 2 * W, vert ? 2 * W : W); x.clip()
+      // a different part of the photo for each plank, always inside the image (a crop past its edge draws nothing)
+      const sx = ((n * 97) % 3) * (img.width / 4), sy = ((n * 31) % 4) * (img.height / 4)
+      if (vert) { x.translate(px + W, py); x.rotate(Math.PI / 2); x.drawImage(img, sx, sy, img.width / 2, img.height / 4, 0, 0, 2 * W, W) }
+      else x.drawImage(img, sx, sy, img.width / 2, img.height / 4, px, py, 2 * W, W)
+      x.restore()
+      x.strokeStyle = grout; x.lineWidth = 3; x.strokeRect(px, py, vert ? W : 2 * W, vert ? 2 * W : W)
+    }
+    let n = 0
+    for (let sft = -12; sft <= 12; sft++) for (let k = -12; k <= 12; k++) {
+      const ox = sft * 4 * W + k * W, oy = k * W
+      if (ox > S + 2 * W || oy > S + 2 * W || ox < -3 * W || oy < -3 * W) continue
+      plank(ox, oy, false, n++); plank(ox, oy + W, true, n++)
+    }
+    base = new THREE.CanvasTexture(c); base.wrapS = base.wrapT = THREE.RepeatWrapping; base.colorSpace = THREE.SRGBColorSpace; base.anisotropy = 8
+    herring.set(key, base)
+  }
+  const t = base.clone(); t.needsUpdate = true
+  t.repeat.set(w / (8 * Wm), h / (8 * Wm)) // the canvas is 8 plank widths across
+  return t
+}
+
 export function tiledFor(v: Visual, w: number, h: number) {
   const base = tileTexture(v)
   const t = base.clone()

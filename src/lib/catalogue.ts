@@ -59,7 +59,15 @@ export const PRODUCTS: Product[] = (data as { products: Product[] }).products
 export const PRICE_NOTE = 'Indicative price — final price quoted by the retailer'
 
 export const byId = (id: string) => PRODUCTS.find(p => p.id === id)
-export const inCategory = (c: Category) => PRODUCTS.filter(p => p.category === c)
+// A short, clear choice: at most 5 per kind, spread from cheapest to dearest, no two at the same price
+export function fewByPrice<T extends { price: number }>(list: T[], n = 5, better: (x: T) => number = () => 0): T[] {
+  const one = new Map<number, T>()
+  for (const x of [...list].sort((a, b) => better(b) - better(a))) if (!one.has(x.price)) one.set(x.price, x)
+  const u = [...one.values()].sort((a, b) => a.price - b.price)
+  if (u.length <= n) return u
+  return Array.from({ length: n }, (_, i) => u[Math.round((i * (u.length - 1)) / (n - 1))])
+}
+export const inCategory = (c: Category) => fewByPrice(PRODUCTS.filter(p => p.category === c))
 
 // Existing (pre-renovation) fixtures shown in "before" renders. Not for sale, never priced.
 export const EXISTING: Record<Category, Visual | null> = {

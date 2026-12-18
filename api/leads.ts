@@ -1,5 +1,4 @@
 // POST: a customer sends their design (with consent). GET: the showroom's lead inbox (PIN-protected).
-import { timingSafeEqual } from 'node:crypto'
 import { ROOMS, STYLES, byId } from '../src/lib/catalogue.ts'
 import { lines, totals } from '../src/lib/engine.ts'
 import type { Design } from '../src/lib/engine.ts'
@@ -7,7 +6,8 @@ import { GROUPS, checkPlot, houseLines, houseTotals, planFor } from '../src/hous
 import type { Bhk, Facing, HouseDesign } from '../src/house/house.ts'
 import { HttpError, errorResponse, json, readJson } from './_lib/http.ts'
 import { addLead, listLeads, storeConfigured } from './_lib/store.ts'
-import { count, hit, limit, visitor } from './_lib/limit.ts'
+import { limit } from './_lib/limit.ts'
+import { requireAdmin } from './_lib/admin.ts'
 
 const SOURCES = ['aria', 'ar', 'quote'] as const
 const str = (v: unknown, min: number, max: number, field: string) => {
@@ -102,19 +102,7 @@ function houseLead(hb: Record<string, unknown>, who: { name: string; phone: stri
 
 export async function GET(req: Request) {
   try {
-    const pin = process.env.INBOX_PIN || (process.env.VERCEL ? '' : '0000') // local dev default PIN 0000
-    if (!pin) return json({ error: 'Set INBOX_PIN in the Vercel project to open the inbox' }, 503)
-    if (process.env.VERCEL && pin.length < 6) return json({ error: 'Set an inbox PIN of at least 6 digits in the Vercel project' }, 503)
-    // lock-outs stop the PIN being guessed: 5 wrong tries per visitor per 15 minutes, 50 across all visitors per hour
-    const ip = visitor(req)
-    if ((await count(`pin-fail:${ip}`)) >= 5) return json({ error: 'Too many wrong PINs. Please try again in 15 minutes.' }, 429)
-    if ((await count('pin-fail:site')) >= 50) return json({ error: 'The inbox is locked for an hour after too many wrong PINs.' }, 429)
-    const given = Buffer.from(req.headers.get('x-inbox-pin') ?? '')
-    const want = Buffer.from(pin)
-    if (given.length !== want.length || !timingSafeEqual(given, want)) {
-      await hit(`pin-fail:${ip}`, 900); await hit('pin-fail:site', 3600)
-      return json({ error: 'Wrong PIN' }, 401)
-    }
+    await requireAdmin(req)
     if (!storeConfigured()) return json({ error: 'Lead storage is not set up yet', leads: [] }, 503)
     return json({ leads: await listLeads() })
   } catch (e) {

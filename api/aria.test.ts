@@ -63,12 +63,13 @@ for (const m of [undefined, 'bath', 'admin', 42]) {
   assert.ok(toolNames().includes('redesign_room') && !toolNames().includes('choose_plan'), `mode ${String(m)}: bathroom Aria`)
 }
 
-// Gemini briefly overloaded (503): tried again, twice; other errors are not retried
+// Gemini overloaded (503): tried again three times, then the fallback model, then a clear 'busy' (429, Aria stays online)
 const realFetch = globalThis.fetch
 let calls = 0
 const answer = (statuses: number[]) => { calls = 0; globalThis.fetch = (async () => { const st = statuses[Math.min(calls++, statuses.length - 1)]; return st === 200 ? new Response(JSON.stringify({ id: 'i', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'ok' }] }] }), { status: 200 }) : new Response(JSON.stringify({ error: { message: 'busy' } }), { status: st }) }) as typeof fetch }
 answer([503, 200]); assert.equal((await askMode('house')).status, 200, 'recovers after one busy reply'); assert.equal(calls, 2)
-answer([503, 503, 503]); assert.equal((await askMode('house')).status, 502, 'gives up after three busy replies'); assert.equal(calls, 3)
+answer([503, 503, 503, 503, 503]); assert.equal((await askMode('house')).status, 429, 'busy after retries and the fallback model'); assert.equal(calls, 5)
+answer([503, 503, 503, 503, 200]); assert.equal((await askMode('house')).status, 200, 'fallback model answers'); assert.equal(calls, 5)
 answer([500]); assert.equal((await askMode('house')).status, 502, 'a server error is not retried'); assert.equal(calls, 1)
 globalThis.fetch = realFetch
 

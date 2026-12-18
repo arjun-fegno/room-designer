@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Loader2, MessageCircle, Phone, X } from 'lucide-react'
 import { inr } from '../lib/catalogue'
 import { lines, totals } from '../lib/engine'
-import type { Session } from '../App'
+import type { Session } from '../session'
 import type { HouseDesign, Plot } from '../house/house'
 import type { Style } from '../lib/catalogue'
 

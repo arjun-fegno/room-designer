@@ -4,7 +4,7 @@ import { CATEGORIES, ROOMS, inCategory, byId, inr } from '../lib/catalogue'
 import type { Category, Style } from '../lib/catalogue'
 import { PLAN_META, categoriesFor, lines, makePlans, totals } from '../lib/engine'
 import type { Design, Plan, PlanKind } from '../lib/engine'
-import type { Session } from '../App'
+import type { Session } from '../session'
 
 export type AriaUI = { openLead: (summary: string, visit: boolean) => void; openAr: () => void }
 type Msg = Anthropic.Beta.BetaMessageParam

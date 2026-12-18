@@ -1,5 +1,7 @@
+import { usePanes, togglePane } from './panes'
+import type { PaneId } from './panes'
 import { useState } from 'react'
-import { Check, ChevronsLeftRight, Loader2, AlertTriangle } from 'lucide-react'
+import { Check, ChevronsLeftRight, Loader2, AlertTriangle, MessageSquare, Box, SlidersHorizontal } from 'lucide-react'
 import { Component, type ReactNode } from 'react'
 import type { Screen } from '../App'
 import { WEBGL } from '../three/snapshot'
@@ -17,36 +19,13 @@ export function Logo() {
   )
 }
 
-const STEPS: { id: Screen; label: string }[] = [
-  { id: 'room', label: 'Room' }, { id: 'budget', label: 'Budget & style' }, { id: 'studio', label: 'Design studio' }, { id: 'summary', label: 'Summary' },
-]
 
-export function Header({ screen, go, canJump }: { screen: Screen; go: (s: Screen) => void; canJump: boolean }) {
-  const idx = STEPS.findIndex(s => s.id === screen)
+export function Header({ screen, go }: { screen: Screen; go: (s: Screen) => void; canJump?: boolean }) {
   return (
     <header className="no-print sticky top-0 z-40 border-b border-line bg-cream/90 backdrop-blur">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 md:px-8">
         <button onClick={() => go('home')} aria-label="Home"><Logo /></button>
-        {canJump && (
-          <nav className="hidden items-center gap-1 md:flex" aria-label="Steps">
-            {STEPS.map((st, i) => (
-              <button key={st.id} onClick={() => go(st.id)}
-                className={`flex items-center gap-2 rounded-full px-3 py-1.5 text-sm transition ${i === idx ? 'bg-forest text-white' : 'text-ink-2 hover:bg-white'}`}>
-                <span className={`grid h-5 w-5 place-items-center rounded-full text-[11px] ${i === idx ? 'bg-white/20' : i < idx ? 'bg-good text-white' : 'border border-line'}`}>
-                  {i < idx ? <Check size={12} /> : i + 1}
-                </span>
-                {st.label}
-              </button>
-            ))}
-          </nav>
-        )}
-        {canJump && idx >= 0 && (
-          <div className="flex items-center gap-2 md:hidden" aria-label={`Step ${idx + 1} of 4: ${STEPS[idx].label}`}>
-            <span className="text-xs font-medium text-ink-2">{STEPS[idx].label}</span>
-            <div className="flex gap-1">{STEPS.map((st, i) => <button key={st.id} onClick={() => go(st.id)} aria-label={st.label} className={`h-1.5 rounded-full transition-all ${i === idx ? 'w-6 bg-forest' : i < idx ? 'w-3 bg-good' : 'w-3 bg-line'}`} />)}</div>
-          </div>
-        )}
-        <div className="hidden text-xs text-ink-3 lg:block">Independent prototype · indicative prices</div>
+        {screen === 'house' ? <PaneToggles /> : <div className="hidden text-xs text-ink-3 lg:block">Independent prototype · indicative prices</div>}
       </div>
     </header>
   )
@@ -122,5 +101,19 @@ export function RenderStatus({ pending, label = 'Updating render…' }: { pendin
     <span className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1 text-xs text-ink-2 shadow-sm">
       <Loader2 size={12} className="animate-spin" />{label}
     </span>
+  )
+}
+
+// Top bar: show or hide each pane of the home screen
+const PANE_BTNS: [PaneId, string, typeof Check][] = [['chat', 'Chat', MessageSquare], ['view', '3D view', Box], ['picks', 'Selections', SlidersHorizontal]]
+function PaneToggles() {
+  const p = usePanes()
+  return (
+    <div className="hidden items-center gap-1 rounded-full border border-line bg-white p-1 lg:flex" role="group" aria-label="Show or hide panels">
+      {PANE_BTNS.map(([id, label, I]) => (
+        <button key={id} onClick={() => togglePane(id)} aria-pressed={p[id]} title={`${p[id] ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition ${p[id] ? 'bg-forest text-white' : 'text-ink-3 hover:bg-cream'}`}><I size={13} />{label}</button>
+      ))}
+    </div>
   )
 }

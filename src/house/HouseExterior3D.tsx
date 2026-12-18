@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { Clone, Environment, OrbitControls, RoundedBox, SoftShadows, useGLTF, useTexture } from '@react-three/drei'
+import { useEffect, useMemo, useState } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { Environment, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
@@ -24,29 +24,35 @@ const Mat = ({ c, r = 0.85, m = 0 }: { c: string; r?: number; m?: number }) => <
 
 // Real surfaces (Poly Haven, CC0; see public/assets/CREDITS.md): photo colour + surface detail, repeated every `size` metres.
 type Surface = 'painted_plaster_wall' | 'clay_roof_tiles' | 'leafy_grass' | 'rectangular_paving' | 'asphalt_02'
-function useSurface(name: Surface, w: number, h: number, size: number) {
-  const [map, normal] = useTexture([`assets/tex/${name}_diff_1k.jpg`, `assets/tex/${name}_nor_gl_1k.jpg`])
-  return useMemo(() => {
-    const out = [map, normal].map(t => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(w / size, h / size); c.anisotropy = 8; c.needsUpdate = true; return c })
-    out[0].colorSpace = THREE.SRGBColorSpace
-    return { map: out[0], normalMap: out[1] }
-  }, [map, normal, w, h, size])
+// Rendered look (like a 3ds Max / V-Ray still): real photo surfaces with their bump, repeated at true size
+const loader = new THREE.TextureLoader()
+const BASE: Partial<Record<string, THREE.Texture>> = {}
+function base(file: string, colour: boolean) {
+  if (!BASE[file]) {
+    const t = loader.load(`assets/tex/${file}`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
+    if (colour) t.colorSpace = THREE.SRGBColorSpace
+    BASE[file] = t
+  }
+  return BASE[file]!
 }
-function SurfaceMat({ name, w, h, size, tint = '#ffffff', r = 0.9 }: { name: Surface; w: number; h: number; size: number; tint?: string; r?: number }) {
-  const t = useSurface(name, w, h, size)
+function surface(name: Surface, rx: number, ry: number) {
+  const map = base(`${name}_diff_1k.jpg`, true).clone(), normalMap = base(`${name}_nor_gl_1k.jpg`, false).clone()
+  for (const t of [map, normalMap]) { t.repeat.set(Math.max(0.2, rx), Math.max(0.2, ry)); t.needsUpdate = true }
+  return { map, normalMap }
+}
+function SurfaceMat({ name, w, h, size, tint = '#ffffff', r = 1 }: { name: Surface; w: number; h: number; size: number; tint?: string; r?: number }) {
+  const t = useMemo(() => surface(name, w / size, h / size), [name, w, h, size])
   return <meshStandardMaterial {...t} color={tint} roughness={r} normalScale={new THREE.Vector2(0.8, 0.8)} side={THREE.DoubleSide} />
 }
 // plastered, painted wall: the paint colour tints the plaster photo
 function WallBlock({ p, s, c }: { p: [number, number, number]; s: [number, number, number]; c: string }) {
   const [x, y, z] = s
-  const t = useSurface('painted_plaster_wall', Math.max(x, z), y, 2.2)
-  return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><meshStandardMaterial color={c} normalMap={t.normalMap} normalScale={new THREE.Vector2(0.6, 0.6)} roughness={0.92} /></mesh>
+  const t = useMemo(() => surface('painted_plaster_wall', Math.max(x, z) / 2.5, y / 2.5), [x, y, z])
+  // only the plaster's grain (its bump): its photo would darken the paint, which must show true
+  return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><meshStandardMaterial normalMap={t.normalMap} color={c} roughness={0.92} normalScale={new THREE.Vector2(0.6, 0.6)} /></mesh>
 }
 // Poly Haven models placed around the house
-function Model({ name, p, s = 1, r = 0 }: { name: string; p: [number, number, number]; s?: number; r?: number }) {
-  const { scene } = useGLTF(`assets/models/${name}/model.gltf`)
-  return <Clone object={scene as never} position={p} scale={s} rotation-y={r} castShadow receiveShadow />
-}
 
 function Block({ p, s, c, r, m }: { p: [number, number, number]; s: [number, number, number]; c: string; r?: number; m?: number }) {
   return <mesh position={p} castShadow receiveShadow><boxGeometry args={s} /><Mat c={c} r={r} m={m} /></mesh>
@@ -73,13 +79,13 @@ function holesFor(plan: HousePlan, ops: Opening[], floor: 0 | 1, side: Side): Ho
   return holes.filter(h => wide.includes(h) || !wide.some(w => h.a >= w.a - 0.01 && h.b <= w.b + 0.01)).sort((p, q) => p.a - q.a)
 }
 
-function Wall({ plan, ops, floor, side }: { plan: HousePlan; ops: Opening[]; floor: 0 | 1; side: Side }) {
+function Wall({ plan, ops, floor, side, color = WALL }: { plan: HousePlan; ops: Opening[]; floor: 0 | 1; side: Side; color?: string }) {
   const along = side === 'front' || side === 'back'
   const len = along ? plan.width : plan.depth
   const holes = holesFor(plan, ops, floor, side)
   const y0 = PL + floor * FH
   // place a piece running from a to b along the wall, between heights h0 and h1
-  const put = (a: number, b: number, h0: number, h1: number, key: string, c = WALL) => {
+  const put = (a: number, b: number, h0: number, h1: number, key: string, c = color) => {
     if (b - a < 0.01 || h1 - h0 < 0.01) return null
     const mid = (a + b) / 2, l = b - a, h = h1 - h0
     const pos: [number, number, number] = along
@@ -162,12 +168,15 @@ function Roof({ w, d, y }: { w: number; d: number; y: number }) {
 }
 
 function RoofMat() {
-  const t = useSurface('clay_roof_tiles', 1, 1, 1)
-  return <meshStandardMaterial {...t} color="#d9a089" roughness={0.8} side={THREE.DoubleSide} />
+  const t = useMemo(() => surface('clay_roof_tiles', 1, 1), []) // the roof's uv already repeats every 1.2 m
+  return <meshStandardMaterial {...t} roughness={0.8} normalScale={new THREE.Vector2(1.2, 1.2)} side={THREE.DoubleSide} />
 }
 
 
-export default function HouseExterior3D({ plan, plot, design }: { plan: HousePlan; plot: Plot; design: HouseDesign }) {
+export default function HouseExterior3D({ plan, plot, design, paint, rooms }: { plan: HousePlan; plot: Plot; design: HouseDesign; paint?: string; rooms?: (id: string) => string | undefined }) {
+  // outside walls: the customer's paint on both floors, exactly; very light colours a touch deeper so sunlight doesn't wash them to white
+  const wall = paint ? (() => { const c = new THREE.Color(paint), hsl = { h: 0, s: 0, l: 0 }; c.getHSL(hsl); return hsl.l > 0.78 ? c.offsetHSL(0, 0.06, -0.07).getStyle() : c.getStyle() })() : WALL
+  const band = wall
   const ops = useMemo(() => openings(plan), [plan])
   const sb = setbacksFor(plot)
   const pw = plot.widthFt * FT, pd = plot.depthFt * FT
@@ -177,17 +186,23 @@ export default function HouseExterior3D({ plan, plot, design }: { plan: HousePla
   const parking = plan.rooms.find(r => r.type === 'parking')
   const gateX = parking ? parking.x + parking.w / 2 - plan.width / 2 : -pw / 4
   const span = Math.max(pw, pd, top * 2)
+  const [shot, setShot] = useState<string | null>(null), [busy, setBusy] = useState(false)
   return (
-    <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false }} camera={{ position: [-span * 0.75, top * 1.1 + 2, front + span * 0.9], fov: 40 }}>
+    <div className="relative size-full">
+    <Canvas shadows="soft" flat dpr={[1, 1.75]} gl={{ antialias: false, preserveDrawingBuffer: true }} camera={{ position: [-span * 0.95, top * 1.6 + 4, front + span * 1.1], fov: 38 }}>
 
       <SoftShadows size={20} samples={12} focus={0.7} />
-      <hemisphereLight args={['#e8f3ff', '#7d8a5c', 0.55]} />
-      <directionalLight position={[-span * 0.8, span * 1.4, span]} intensity={2.2} color="#fff3dd" castShadow shadow-mapSize={[2048, 2048]}
+      <hemisphereLight args={['#fdf6ea', '#8d9474', 0.7]} />
+      <directionalLight position={[-span * 0.8, span * 1.4, span]} intensity={3.4} color="#ffe9c9" castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-span} shadow-camera-right={span} shadow-camera-top={span} shadow-camera-bottom={-span} shadow-camera-far={span * 5} />
-      <Environment files="assets/hdri/sky_1k.hdr" background environmentIntensity={0.85} backgroundIntensity={1} />
+      {/* a real sky photo all round: lights the house and shows behind it */}
+      <Environment files="assets/hdri/sky_1k.hdr" background backgroundBlurriness={0} environmentIntensity={0.8} />
+      {/* haze: the far lawn fades into the sky instead of ending in a hard line */}
+      <fog attach="fog" args={['#dfe6ea', span * 2.2, span * 5]} />
 
       {/* ground: lawn, the plot, driveway and the path to the sit-out */}
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow><planeGeometry args={[span * 8, span * 8]} /><SurfaceMat name="leafy_grass" w={span * 8} h={span * 8} size={3} r={1} tint="#8fbf62" /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position-y={-0.03} receiveShadow><planeGeometry args={[span * 8, span * 8]} /><SurfaceMat name="leafy_grass" w={span * 8} h={span * 8} size={7} tint="#9ccf7a" /></mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.001, (front + back) / 2]} receiveShadow><planeGeometry args={[pw, pd]} /><SurfaceMat name="leafy_grass" w={pw} h={pd} size={3} tint="#a6d684" /></mesh>
       <mesh rotation-x={-Math.PI / 2} position={[gateX, 0.005, (front + plan.depth / 2) / 2]} receiveShadow><planeGeometry args={[parking ? Math.min(3, parking.w) : 2, sb.front + 0.1]} /><SurfaceMat name="rectangular_paving" w={parking ? Math.min(3, parking.w) : 2} h={sb.front + 0.1} size={1.5} /></mesh>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.004, front + 4]} receiveShadow><planeGeometry args={[span * 3, 6]} /><SurfaceMat name="asphalt_02" w={span * 3} h={6} size={4} r={0.95} /></mesh>
 
@@ -199,14 +214,15 @@ export default function HouseExterior3D({ plan, plot, design }: { plan: HousePla
       {[gateX - 1.8, gateX + 1.8].map(x => <Block key={x} p={[x, 0.75, front]} s={[0.35, 1.5, 0.35]} c={ACCENT} />)}
 
       {/* the rooms inside, as in the walkthrough: seen through windows, the sit-out, porch and balcony */}
-      {plan.rooms.map(r => <group key={r.id} position-y={PL + r.floor * (FH + 0.095) + 0.005}><WalkRoom r={r} plan={plan} design={design} ops={ops} /></group>)}
+      <group scale={[(plan.width - 0.12) / plan.width, 1, (plan.depth - 0.12) / plan.depth]}>{plan.rooms.map(r => <group key={r.id} position-y={PL + r.floor * (FH + 0.095) + 0.005}><WalkRoom r={r} plan={plan} design={design} ops={ops} paint={rooms?.(r.id)} /></group>)}</group>{/* pulled in a little so inside walls never flicker through the outside ones */}
       {/* the house */}
       <group position={[0, 0, 0]}>
-        <Block p={[0, PL / 2, 0]} s={[plan.width + 0.3, PL, plan.depth + 0.3]} c="#9c958a" />
+        <Block p={[0, PL / 2, 0]} s={[plan.width + 0.3, PL, plan.depth + 0.3]} c="#7d756a" />
+        <Block p={[0, PL + 0.03, 0]} s={[plan.width + 0.36, 0.06, plan.depth + 0.36]} c="#5e574e" />
         {([0, 1] as const).slice(0, plan.floors).map(f => (
           <group key={f}>
-            {(['front', 'back', 'left', 'right'] as Side[]).map(s => <Wall key={s} plan={plan} ops={ops} floor={f} side={s} />)}
-            {f === 1 && <Block p={[0, PL + FH, 0]} s={[plan.width + 0.5, 0.18, plan.depth + 0.5]} c={WALL} />}
+            {(['front', 'back', 'left', 'right'] as Side[]).map(s => <Wall key={s} plan={plan} ops={ops} floor={f} side={s} color={f === 0 ? wall : band} />)}
+            {f === 1 && <Block p={[0, PL + FH, 0]} s={[plan.width + 0.5, 0.2, plan.depth + 0.5]} c="#fbf8f2" />}
           </group>
         ))}
         {parking && <group position={[parking.x + parking.w / 2 - plan.width / 2, PL, plan.depth / 2 - parking.d / 2 - 0.3]}>
@@ -217,18 +233,67 @@ export default function HouseExterior3D({ plan, plot, design }: { plan: HousePla
         <Roof w={plan.width} d={plan.depth} y={top + 0.02} />
       </group>
 
-      {/* shrubs along the compound wall, pots at the sit-out, a lamp at the gate */}
-      {[[-pw / 2 + 0.7, front - 0.8], [pw / 2 - 0.7, front - 2.6], [-pw / 2 + 0.7, back + 2.5], [pw / 2 - 0.7, back + 3.5], [-pw / 2 + 0.7, 0]].map(([x, z], i) => <Model key={i} name="shrub_01" p={[x, 0, z]} s={2.6 + (i % 3) * 0.5} r={i * 1.3} />)}
-      {(() => { const so = plan.rooms.find(r => r.type === 'sitout'); return so ? [0.4, so.w - 0.4].map((dx, i) => <Model key={i} name="potted_plant_02" p={[so.x + dx - plan.width / 2, PL, plan.depth / 2 - 0.35]} s={1.1} />) : null })()}
-      {[gateX - 1.8, gateX + 1.8].map(x => <Model key={x} name="street_lamp_02" p={[x, 1.5, front + 0.2]} s={1.2} r={Math.PI} />)}
-      {[[-pw / 2 + 2.2, back + 1.2], [pw / 2 - 2.4, back + 1.1], [0, back + 0.9]].map(([x, z], i) => <Model key={`b${i}`} name="shrub_01" p={[x, 0, z]} s={3.2} r={i} />)}
-
+      {/* low round shrubs along the boundary, like an architect's model */}
+      {/* no trees: on a tight plot they grew through the walls */}
+      {[[-pw / 2 + 0.6, front - 0.7], [pw / 2 - 0.6, front - 1.2], [-pw / 2 + 0.6, back + 4], [pw / 2 - 0.6, back + 5]].map(([x, z], i) => <Shrub key={i} p={[x, 0, z]} />)}
       <OrbitControls makeDefault target={[0, top / 2, 0]} enablePan={false} minDistance={6} maxDistance={span * 3} maxPolarAngle={1.5} />
       <EffectComposer multisampling={0}>
         <N8AO aoRadius={0.8} intensity={1.6} distanceFalloff={0.8} halfRes />
         <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         <SMAA />
       </EffectComposer>
+      <HdShot busy={busy} done={u => { setShot(u); setBusy(false) }} />
     </Canvas>
+    {/* HD photo: the live view stays light and smooth; one tap renders this angle again at high resolution, like a 3ds Max still */}
+    <button onClick={() => setBusy(true)} disabled={busy} className="absolute right-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-ink shadow hover:bg-white">{busy ? 'Rendering…' : 'HD photo'}</button>
+    {shot && <div className="absolute inset-0 z-10 grid place-items-center bg-black/70 p-4" onClick={() => setShot(null)}>
+      <div className="max-h-full max-w-full" onClick={e => e.stopPropagation()}>
+        <img src={shot} alt="HD render of your home" className="max-h-[60vh] rounded-xl shadow-2xl" />
+        <div className="mt-3 flex justify-center gap-2"><a href={shot} download="my-home-hd.png" className="btn-primary">Save photo</a><button onClick={() => setShot(null)} className="chip border-line bg-white">Close</button></div>
+      </div>
+    </div>}
+    </div>
   )
+}
+
+// Renders a few frames at 3x resolution (soft shadows and AO settle), saves the picture, then goes back to the light live view
+export function HdShot({ busy, done, fov }: { busy: boolean; done: (url: string) => void; fov?: number }) {
+  const { gl, setDpr, invalidate, camera, scene } = useThree()
+  useEffect(() => {
+    if (!busy) return
+    const before = gl.getPixelRatio(), cam = camera as THREE.PerspectiveCamera, fov0 = cam.fov
+    if (fov) { cam.fov = fov; cam.updateProjectionMatrix() } // a wider lens for room photos, like an interior photographer
+    let id = 0, stop = false
+    const finish = (url: string) => { setDpr(before); if (fov) { cam.fov = fov0; cam.updateProjectionMatrix() }; done(url) }
+    // a quick sharp shot, used when the path tracer can't run
+    const quick = () => {
+      setDpr(3); let n = 0
+      const tick = () => { if (stop) return; invalidate(); if (++n < 12) { id = requestAnimationFrame(tick); return } finish(gl.domElement.toDataURL('image/png')) }
+      id = requestAnimationFrame(tick)
+    }
+    // the real thing: a path-traced photo (light bouncing like V-Ray), refined over a few hundred samples
+    ;(async () => {
+      try {
+        const { WebGLPathTracer } = await import('three-gpu-pathtracer')
+        setDpr(2); await new Promise(r => setTimeout(r, 100))
+        const pt = new WebGLPathTracer(gl)
+        pt.bounces = 6; pt.tiles.set(2, 2); pt.filterGlossyFactor = 0.5; pt.minSamples = 0; pt.renderDelay = 0; pt.fadeDuration = 0
+        pt.setScene(scene, cam)
+        const t0 = performance.now()
+        const tick = () => {
+          if (stop) { try { pt.dispose() } catch { /* already gone */ } return }
+          pt.renderSample()
+          if (pt.samples < 250 && performance.now() - t0 < 30000) { id = requestAnimationFrame(tick); return }
+          const url = gl.domElement.toDataURL('image/jpeg', 0.93); finish(url); try { pt.dispose() } catch { /* already gone */ }
+        }
+        id = requestAnimationFrame(tick)
+      } catch (e) { console.warn('path tracer failed, quick shot instead', e); quick() }
+    })()
+    return () => { stop = true; cancelAnimationFrame(id) }
+  }, [busy]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
+function Shrub({ p }: { p: [number, number, number] }) {
+  return <mesh position={[p[0], 0.4, p[2]]} castShadow><icosahedronGeometry args={[0.55, 1]} /><meshStandardMaterial color="#87a866" roughness={1} flatShading /></mesh>
 }

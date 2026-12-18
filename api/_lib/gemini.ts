@@ -11,18 +11,24 @@ const VOICE_MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-lite
 const VOICE = () => process.env.GEMINI_VOICE || 'Sulafat' // warm female-sounding voice; auto-detects Hindi/Malayalam
 
 async function interact(body: object) {
-  const send = () => fetch(ENDPOINT, {
+  const send = (b: object) => fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey(), 'Api-Revision': '2026-05-20' },
-    body: JSON.stringify(body),
+    body: JSON.stringify(b),
   })
-  let r = await send()
-  // Gemini is briefly overloaded at busy times: wait a moment and try again (twice) before giving up
-  for (const wait of [1200, 3000]) {
+  let r = await send(body)
+  // Gemini is often overloaded at busy times (503 "high demand"): wait and try again, then try the fallback model
+  for (const wait of [1000, 2500, 5000]) {
     if (r.status !== 503) break
     await new Promise(res => setTimeout(res, wait))
-    r = await send()
+    r = await send(body)
   }
+  const fb = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash'
+  if (r.status === 503 && (body as { model?: string }).model === BRAIN_MODEL() && fb !== BRAIN_MODEL()) {
+    console.warn(`Gemini ${BRAIN_MODEL()} overloaded, trying ${fb}`)
+    r = await send({ ...body, model: fb })
+  }
+  if (r.status === 503) throw new HttpError(429, 'Google AI is very busy right now. Please send that again in a minute.')
   const data = await r.json().catch(() => ({}))
   if (!r.ok) {
     console.error('Gemini error', r.status, JSON.stringify(data).slice(0, 500))
@@ -159,4 +165,42 @@ export async function geminiEditPhoto(photo: Inline, refs: (Inline & { label: st
   const img = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData
   if (!img) throw new HttpError(502, 'The AI did not return a photo, please try again')
   return { image: Buffer.from(img.data, 'base64'), mime: img.mimeType || 'image/png' }
+}
+
+// Gemini Live (real-time voice): a short-lived, single-use token for the browser. The model, Aria's instructions,
+// voice and tools are locked into the token on the server, so the browser can't change them or see the API key.
+const LIVE_MODEL = () => process.env.GEMINI_LIVE_MODEL || 'gemini-4-live'
+// Live's schema is stricter: enum values must be strings (number choices become string choices of a string field)
+const liveSchema = (x: unknown): unknown => {
+  if (Array.isArray(x)) return x.map(liveSchema)
+  if (!x || typeof x !== 'object') return x
+  const o = Object.fromEntries(Object.entries(x).map(([k, v]) => [k, liveSchema(v)])) as Record<string, unknown>
+  if (Array.isArray(o.enum) && o.enum.some(e => typeof e !== 'string')) { o.enum = o.enum.map(String); o.type = 'string' }
+  // Gemini Live rejects an empty enum value: drop it and say in the description that empty is allowed
+  if (Array.isArray(o.enum) && o.enum.includes('')) { o.enum = o.enum.filter(e => e !== ''); o.description = `${o.description ? `${o.description}. ` : ''}Or "" (empty) to leave it as it is.` }
+  return o
+}
+export const liveFunctions = (tools: Anthropic.Tool[]) => toGemini(tools).map(({ type: _t, ...f }) => liveSchema(f) as typeof f)
+export async function geminiLiveToken(system: string, tools: Anthropic.Tool[], languageCode?: string) {
+  const now = Date.now()
+  const setup = {
+    model: `models/${LIVE_MODEL()}`,
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE() } }, ...(languageCode ? { languageCode } : {}) } },
+    systemInstruction: { parts: [{ text: system }] },
+    tools: [{ functionDeclarations: liveFunctions(tools) }],
+    inputAudioTranscription: {}, outputAudioTranscription: {},
+  }
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/auth_tokens', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey() },
+    body: JSON.stringify({ uses: 1, expireTime: new Date(now + 30 * 60_000).toISOString(), newSessionExpireTime: new Date(now + 60_000).toISOString(), bidiGenerateContentSetup: setup }),
+  })
+  const data = await r.json().catch(() => ({})) as { name?: string }
+  if (!r.ok || !data.name) {
+    console.error('Gemini live token error', r.status, JSON.stringify(data).slice(0, 500))
+    if (r.status === 401 || r.status === 403) throw new HttpError(503, 'Gemini key rejected')
+    if (r.status === 429) throw new HttpError(429, 'Aria is busy, try again in a moment')
+    throw new HttpError(502, 'Live voice is unavailable right now')
+  }
+  return { token: data.name, setup }
 }

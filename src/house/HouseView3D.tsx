@@ -1,14 +1,14 @@
-import { createContext, useContext, useMemo, useRef } from 'react'
+import { Suspense, createContext, useContext, useMemo, useRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows } from '@react-three/drei'
+import { Environment, Lightformer, OrbitControls, RoundedBox, SoftShadows, useGLTF } from '@react-three/drei'
 import { EffectComposer, N8AO, SMAA, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { Bowl, Faucet, Shower, Toilet } from '../three/fixtures'
 import * as THREE from 'three'
 import { EXISTING, byId } from '../lib/catalogue'
 import type { Category, Visual } from '../lib/catalogue'
-import { tiledFor } from '../three/textures'
-import { groupOf } from './house'
+import { herringboneFor, tiledFor } from '../three/textures'
+import { TILE_OPTS, forRoom, groupOf, optFor } from './house'
 import type { Group, HouseDesign, HousePlan, HouseRoom } from './house'
 import { ROOM_FILL } from './PlanSvg'
 
@@ -17,7 +17,8 @@ export const PickContext = createContext<((g: Group, c: Category, room?: string)
 export function Pick({ g, c, room, children }: { g: Group; c: Category; room?: string; children: React.ReactNode }) {
   const pick = useContext(PickContext)
   if (!pick) return <>{children}</>
-  return <group onClick={e => { e.stopPropagation(); pick(g, c, room) }} onPointerOver={e => { e.stopPropagation(); document.body.style.cursor = 'pointer' }} onPointerOut={() => (document.body.style.cursor = '')}>{children}</group>
+  // a fitting (with its room) keeps the click; a floor or wall lets it go on to its room too, which zooms in
+  return <group onClick={e => { if (room) e.stopPropagation(); if (e.delta < 4) pick(g, c, room) }} onPointerOver={e => { e.stopPropagation(); document.body.style.cursor = 'pointer' }} onPointerOut={() => (document.body.style.cursor = '')}>{children}</group>
 }
 
 // An invisible, clickable box around thin products (taps) so they are easy to click.
@@ -31,9 +32,18 @@ const PAINT = '#f2ede4'
 
 const vis = (id?: string): Visual | undefined => (id ? byId(id)?.visual : undefined)
 
-export function Tiled({ v, w, h, fallback }: { v?: Visual; w: number; h: number; fallback: string }) {
-  const map = useMemo(() => (v ? tiledFor(v, w, h) : null), [v, w, h])
-  return <meshStandardMaterial map={map} bumpMap={map?.userData.relief} bumpScale={0.6} color={map ? '#ffffff' : fallback} roughness={0.55} />
+// flat: no bump relief. Seen from far above at a slant, the relief shimmers as dark blinking patches, so the top view leaves it out.
+// pattern: diagonal turns the tiles 45 degrees, herringbone lays planks cut from the tile; grout recolours the joints
+export function Tiled({ v: v0, w, h, fallback, flat, pattern, grout }: { v?: Visual; w: number; h: number; fallback: string; flat?: boolean; pattern?: string; grout?: string }) {
+  const v = useMemo(() => (v0 && grout ? { ...v0, accent: grout } : v0), [v0, grout])
+  const map = useMemo(() => {
+    if (!v) return null
+    if (pattern === 'herringbone') return herringboneFor(v, w, h)
+    const t = tiledFor(v, w, h)
+    if (pattern === 'diagonal') { t.center.set(0.5, 0.5); t.rotation = Math.PI / 4; (t.userData.relief as THREE.Texture | undefined)?.center.set(0.5, 0.5); if (t.userData.relief) (t.userData.relief as THREE.Texture).rotation = Math.PI / 4 }
+    return t
+  }, [v, w, h, pattern])
+  return <meshStandardMaterial map={map} bumpMap={flat ? null : map?.userData.relief} bumpScale={0.6} color={map ? '#ffffff' : fallback} roughness={0.55} />
 }
 
 function Box({ p, s, c, r = 0.6, m = 0 }: { p: [number, number, number]; s: [number, number, number]; c: string; r?: number; m?: number }) {
@@ -60,9 +70,15 @@ function Label({ text, active, onClick }: { text: string; active: boolean; onCli
   )
 }
 
+
 // Simple furniture so each room reads at a glance; bathroom and kitchen fittings take the chosen products' colours.
+// a tap finish the customer chose (chrome, matte black, gold) over the product's own colour
+const finished = (v: Visual | undefined, f?: string) => (v && f && f in TILE_OPTS.tap ? { ...v, color: TILE_OPTS.tap[f as keyof typeof TILE_OPTS.tap].hex } : v)
 export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) {
-  const { w, d } = r
+  const tapFinish = optFor(design, 'tap', r)
+  // place against the inside face of the walls, not the room's edge: the walls are up to 0.12 m thick inside the room,
+  // and furniture set at the edge sat inside the wall, its back flickering through the outer face as dark patches
+  const w = r.w - 0.26, d = r.d - 0.26
   const m = Math.min(w, d)
   switch (r.type) {
     case 'bedroom': {
@@ -88,32 +104,26 @@ export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) 
         {[-0.45, 0.45].flatMap(x => [-0.65, 0.65].map(z => <Box key={`${x}${z}`} p={[x, 0.45, z]} s={[0.42, 0.9, 0.42]} c="#d8cdbb" />))}
       </group>
     case 'kitchen': {
-      const tap = vis(design.kitchen?.kitchenFaucet)
+      const tap = finished(vis(design.kitchen?.kitchenFaucet) ?? (tapFinish ? { kind: 'tall', color: '#c9ccd0' } : undefined), tapFinish)
       return <group>
-        <Box p={[0, 0.45, -d / 2 + 0.3]} s={[w - 0.2, 0.9, 0.6]} c="#3f4a46" />
-        <Box p={[0, 0.92, -d / 2 + 0.3]} s={[w - 0.2, 0.04, 0.62]} c="#1f2322" r={0.3} />
-        <Box p={[-w / 2 + 0.3, 0.45, 0]} s={[0.6, 0.9, d - 1.2]} c="#3f4a46" />
-        <Box p={[0.3, 0.94, -d / 2 + 0.3]} s={[0.7, 0.02, 0.42]} c="#9aa0a2" r={0.2} m={0.8} />
-        <Pick g="kitchen" c="kitchenFaucet" room={r.id}><group position={[0.3, 0.94, -d / 2 + 0.12]} scale={1.15}><Faucet key={tap?.color} v={tap ?? { kind: 'tall', color: '#c9ccd0' }} /></group>
-          <HitBox p={[0.3, 1.15, -d / 2 + 0.18]} s={[0.3, 0.5, 0.35]} /></Pick>
+        {/* the kitchen units are furniture now: moved, turned and priced like any other piece */}
       </group>
     }
     case 'bath': {
       // the bathroom studio's product models: each toilet, basin, tap and shower keeps its own shape and finish
       const wc = vis(design.bath?.toilet) ?? EXISTING.toilet!, basin = vis(design.bath?.basin) ?? EXISTING.basin!
-      const tap = vis(design.bath?.faucet) ?? EXISTING.faucet!, shower = vis(design.bath?.shower) ?? EXISTING.shower!
+      const tap = finished(vis(design.bath?.faucet) ?? EXISTING.faucet!, tapFinish)!, shower = vis(design.bath?.shower) ?? EXISTING.shower!
       const back = -d / 2 + T / 2
       const pedestal = basin.kind === 'pedestal'
       return <group>
-        <Pick g="bath" c="toilet" room={r.id}><group position={[-w / 2 + 0.5, 0, back]}><Toilet key={design.bath?.toilet} v={wc} /></group></Pick>
+        <Pick g="bath" c="toilet" room={r.id}><group position={[-w / 2 + 0.5, 0, back]}><Suspense fallback={<Toilet key={design.bath?.toilet} v={wc} />}><Real url="models/bath/toilet.glb" z={0.27} /></Suspense></group></Pick>
         <group position={[w / 2 - 0.45, 0, back]}>
-          {!pedestal && <Box p={[0, 0.8, 0.24]} s={[0.7, 0.06, 0.48]} c="#2a2b2c" r={0.35} />}
-          <Pick g="bath" c="basin" room={r.id}><group position={[0, pedestal ? 0.72 : 0.83, 0.26]}><Bowl key={design.bath?.basin} v={basin} /></group>
-            {pedestal && <mesh position={[0, 0.36, 0.22]} castShadow><cylinderGeometry args={[0.08, 0.11, 0.72, 24]} /><meshPhysicalMaterial color={basin.color} roughness={0.25} clearcoat={0.5} /></mesh>}</Pick>
-          <Pick g="bath" c="faucet" room={r.id}><group position={[0, pedestal ? 0.86 : 0.83, 0.06]}><Faucet key={design.bath?.faucet} v={tap} /></group>
-            <HitBox p={[0, pedestal ? 1.0 : 0.97, 0.1]} s={[0.16, 0.34, 0.24]} /></Pick>
+          {/* real counter basin with its taps, and a mirror cabinet above (from the 3ds Max bathroom) */}
+          <Pick g="bath" c="basin" room={r.id}><Suspense fallback={<group position={[0, 0.83, 0.26]}><Bowl key={design.bath?.basin} v={basin} /></group>}><Real url="models/bath/basin.glb" y={0.62} z={0.23} rot={-Math.PI / 2} /></Suspense></Pick>
+          <Pick g="bath" c="faucet" room={r.id}><HitBox p={[0, 1.0, 0.1]} s={[0.16, 0.34, 0.24]} /></Pick>
+          <Suspense fallback={null}><Real url="models/bath/mirror.glb" y={1.1} z={0.1} rot={-Math.PI / 2} /></Suspense>
         </group>
-        <Pick g="bath" c="shower" room={r.id}><group position={[0, 0, back]} scale={[1, 0.72, 1]}><Shower key={design.bath?.shower} v={shower} /></group></Pick>
+        <Pick g="bath" c="shower" room={r.id}><group position={[0, 0, back]}><Suspense fallback={<group scale={[1, 0.72, 1]}><Shower key={design.bath?.shower} v={shower} /></group>}><Real url="models/bath/shower.glb" y={0.55} z={0.3} rot={-Math.PI / 2} /></Suspense></group></Pick>
         <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, -d / 2 + 0.6]}><planeGeometry args={[Math.min(1, m - 0.3), 0.9]} /><meshStandardMaterial color="#1f2322" transparent opacity={0.12} /></mesh>
       </group>
     }
@@ -143,7 +153,8 @@ export function Furniture({ r, design }: { r: HouseRoom; design: HouseDesign }) 
   }
 }
 
-function Room({ r, plan, design, selected, onPick }: { r: HouseRoom; plan: HousePlan; design: HouseDesign; selected: boolean; onPick: (id: string) => void }) {
+function Room({ r, plan, design: all, selected, onPick }: { r: HouseRoom; plan: HousePlan; design: HouseDesign; selected: boolean; onPick: (id: string) => void }) {
+  const design = forRoom(all, r)
   const g = groupOf(r.type)
   const floor = vis(design[g]?.floorTile)
   const wall = g === 'bath' || g === 'kitchen' ? vis(design[g]?.wallTile) : undefined
@@ -227,4 +238,11 @@ export default function HouseView3D({ plan, floor = 0, design, selected, onPick,
       </EffectComposer>
     </Canvas>
   )
+}
+
+// Real fittings modelled in 3ds Max (cut from the TileIt bathroom), shown in place of the drawn simple shapes
+function Real({ url, y = 0, z = 0, rot = 0 }: { url: string; y?: number; z?: number; rot?: number }) {
+  const { scene } = useGLTF(url)
+  const obj = useMemo(() => { const o = scene.clone(); o.traverse(c => { if ((c as THREE.Mesh).isMesh) { c.castShadow = true; c.receiveShadow = true } }); return o }, [scene])
+  return <primitive object={obj} position={[0, y, z]} rotation-y={rot} />
 }

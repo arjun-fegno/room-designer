@@ -40,16 +40,15 @@ const nulls = { width_ft: null, depth_ft: null, floors: null, bedrooms: null, fa
   for (const [n, i] of [['design_home', { prefer: 'value' }], ['change_product', { area: 'kitchen', category: 'kitchenFaucet', product_id: inCategory('kitchenFaucet')[0].id }], ['show', { view: 'outside' }], ['request_contact', { summary: 'x', wants_showroom_visit: false }]] as const)
     assert.match(String(ex(n, i).result), /no floor plan yet/, `${n} needs a plan first`)
 }
-// choose_plan: draws, designs within budget, opens the 3D home from outside
+// choose_plan: draws only the plan the customer picked; rooms stay empty for them to choose
 {
   const { ex, get, seen } = setup()
   assert.ok(ex('choose_plan', { bedrooms: 5 }).error, '5 bedrooms refused')
   const r = ex('choose_plan', { bedrooms: 3 })
   assert.ok(!r.error && get().plan?.bhk === 3, '3 BHK drawn')
-  const t = houseTotals(get().plan!, get().design, get().budget)
-  assert.ok(t.total > 0 && !t.over, 'every room designed within budget')
-  assert.equal((r.result as { total: string }).total, `₹${t.total.toLocaleString('en-IN')}`, 'Aria is told the engine total')
-  assert.deepEqual([seen.steps.at(-1), seen.views.at(-1)], ['design', 'outside'], 'shows the house from outside')
+  assert.deepEqual(get().design, {}, 'no products chosen for the customer')
+  assert.match(String((r.result as { next?: string }).next), /Ask the customer/, 'Aria is told to ask what next')
+  assert.deepEqual([seen.steps.at(-1), seen.views.at(-1)], ['design', 'plan'], 'shows the floor plan')
   // a plot too small for the plan
   ex('set_plot', { ...nulls, width_ft: 25, depth_ft: 40, floors: 1 })
   assert.equal(get().plan, null, 'changing the plot size clears the old plan')
@@ -70,7 +69,14 @@ const nulls = { width_ft: null, depth_ft: null, floors: null, bedrooms: null, fa
   assert.match(String(ex('change_product', { area: 'living', category: 'toilet', product_id: wc.id }).result), /take only/, 'no toilet in living areas')
   assert.match(String(ex('change_product', { area: 'kitchen', category: 'kitchenFaucet', product_id: wc.id }).result), /No kitchen taps with that id/, 'a toilet is not a kitchen tap')
   assert.ok(ex('change_product', { area: 'garage', category: 'floorTile', product_id: 'x' }).error, 'unknown area refused')
-  ex('show', { view: 'walkthrough' }); assert.equal(seen.views.at(-1), 'walk', 'walkthrough opens')
+  assert.ok(ex('show', { view: 'walkthrough' }).error, '3D is locked until paint and furniture'); if (get().stage !== 'finish') ex('next_stage', {}); assert.equal(get().stage, 'finish', 'plan -> paint'); assert.match(houseState(get(), 'design', 'top'), /step open now: Wall paint/, 'Aria knows paint is open')
+  for (const [want, next] of [['paint', 'Tiles'], ['tiles', 'Fittings'], ['fittings', 'Furniture']]) {
+    ex('next_stage', {}); assert.ok(get().done?.includes(want), `${want} ticked`); assert.equal(get().stage, 'finish', 'still choosing')
+    assert.match(houseState(get(), 'design', 'top'), new RegExp(`step open now: ${next}`), `Aria knows ${next} is open`)
+  }
+  // look_up answers what is in a room and finds real products to change it with
+  const lu: any = ex('look_up', { area: 'bath', category: 'faucet', room: '', query: '' }).result
+  assert.ok(lu.options.length > 0 && lu.options.every((o: any) => inCategory('faucet').some(p => p.id === o.id)), 'look_up lists real taps'); ex('next_stage', {}); assert.equal(get().stage, '3d', 'furniture done opens 3D'); ex('show', { view: 'walkthrough' }); assert.equal(seen.views.at(-1), 'walk', 'walkthrough opens after')
   assert.ok(ex('show', { view: 'roof' }).error, 'unknown view refused')
   ex('request_contact', { summary: 'Family of four, wants a visit', wants_showroom_visit: true })
   assert.deepEqual([seen.steps.at(-1), seen.contact], ['quote', { summary: 'Family of four, wants a visit', visit: true }], 'quote and WhatsApp form open')
@@ -80,12 +86,13 @@ const nulls = { width_ft: null, depth_ft: null, floors: null, bedrooms: null, fa
 // Offline brain: plot size, cents, floors, bedrooms and lakh from plain words
 {
   const { ex, get } = setup()
-  assert.match(houseOffline('40 by 60 feet plot, 3 BHK, single floor, 6 lakh', get(), ex), /3 BHK home/)
+  assert.match(houseOffline('40 by 60 feet plot, 3 BHK, single floor, 6 lakh', get(), ex), /3 BHK floor plan/)
   assert.deepEqual([get().plot.widthFt, get().plot.depthFt, get().budget, get().plan?.bhk], [40, 60, 600000, 3])
   houseOffline('5 cents, two floors, 4 bedrooms, 10 lakh, warm style', get(), ex)
   assert.deepEqual([get().plot.floors, get().plan?.bhk, get().budget, get().style], [2, 4, 1000000, 'warm'], '5 cents G+1 4 BHK')
   assert.ok(get().plot.widthFt * get().plot.depthFt > 2100 && get().plot.widthFt * get().plot.depthFt < 2250, '5 cents ≈ 2178 sq.ft')
   assert.match(houseOffline('make it cheaper', get(), ex), /lowest-cost/)
+  for (let i = 0; i < 5; i++) ex('next_stage', {}) // plan -> paint -> tiles -> fittings -> furniture -> 3D
   assert.match(houseOffline('show me the outside', get(), ex), /from the street/)
   assert.match(houseOffline('hello', fresh(), setup().ex), /plot size/, 'asks for the plot when it hears nothing useful')
   assert.match(houseOffline('25 x 40, 4 BHK, single floor', fresh(), setup().ex), /Try two floors/, 'too small: suggests two floors')

@@ -1,99 +1,56 @@
+// Interio AI: every home is a project the customer builds by talking to Aria.
+// Pages: projects, template picker, a project (Aria), plot / contractor details, contractor portal, admin.
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import { ROOMS } from './lib/catalogue'
-import type { Room, Style } from './lib/catalogue'
-import type { Design } from './lib/engine'
-import { Snapshotter } from './three/snapshot'
 import Home from './ui/Home'
-import RoomStep from './ui/RoomStep'
-import BudgetStep from './ui/BudgetStep'
-import Studio from './ui/Studio'
-import Summary from './ui/Summary'
+import { newProject, saveProject, getProject } from './projects'
+import { navigate, parse } from './route'
+import type { Route } from './route'
+import type { StageId } from './journey/journey'
 import { Header, Toast } from './ui/common'
-import Aria from './ui/Aria'
-import LeadForm, { type LeadRequest } from './ui/LeadForm'
-import ArQr from './ui/ArQr'
 
-export type Screen = 'home' | 'room' | 'budget' | 'studio' | 'summary' | 'house'
-export type Source = { kind: 'demo' } | { kind: 'upload'; photos: string[] }
+export type Screen = 'home' | 'house' | 'templates' | 'admin' | 'pro' | 'plot' | 'contractor'
 
-export type Session = {
-  room: Room
-  source: Source
-  budget: number
-  style: Style
-  design: Design
-  picks: Design // products the customer chose themselves; plans keep them
-}
-
-export type Saved = { id: string; name: string; savedAt: number; roomId: string; budget: number; style: Style; design: Design; picks: Design }
-const SAVED_KEY = 'abc-room-designer:saved'
-export const loadSaved = (): Saved[] => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]') } catch { return [] } }
-
-const fresh = (): Session => ({ room: ROOMS[2], source: { kind: 'demo' }, budget: 200000, style: 'modern', design: {}, picks: {} })
-
-const Prerender = lazy(() => import('./Prerender'))
-const ArPage = lazy(() => import('./ar/ArPage'))
-const Inbox = lazy(() => import('./ui/Inbox'))
 const HousePlanner = lazy(() => import('./house/HousePlanner'))
+const ContractorPortal = lazy(() => import('./ui/ContractorPortal'))
+const Admin = lazy(() => import('./ui/Admin'))
+const TemplatePicker = lazy(() => import('./journey/TemplatePicker'))
+const PlotDetail = lazy(() => import('./ui/Details').then(m => ({ default: m.PlotDetail })))
+const ContractorDetail = lazy(() => import('./ui/Details').then(m => ({ default: m.ContractorDetail })))
+// Back from a detail page: the previous page if there is one in this tab, else home
+const back = () => (history.length > 1 ? history.back() : (location.hash = '#/'))
 
 export default function App() {
-  const q = new URLSearchParams(location.search)
-  if (import.meta.env.DEV && q.has('prerender')) return <Suspense><Prerender /><Snapshotter /></Suspense>
-  if (q.has('ar')) return <Suspense fallback={null}><ArPage ids={q.get('ar') ?? ''} /></Suspense>
-  if (q.has('inbox')) return <Suspense fallback={null}><Inbox /></Suspense>
-  return <Main />
-}
-
-function Main() {
-  const [screen, setScreen] = useState<Screen>('home')
-  const [s, setS] = useState<Session>(fresh)
+  // the address bar is the source of truth: Back, Forward, refresh and shared links all land on the right page
+  const [route, setRoute] = useState<Route>(() => parse(location.hash))
+  useEffect(() => { const f = () => { setRoute(parse(location.hash)); window.scrollTo({ top: 0 }) }; window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
   const [toast, setToast] = useState<{ text: string; tone?: 'good' | 'bad' } | null>(null)
-  const [saved, setSaved] = useState<Saved[]>(loadSaved)
-
   const notify = useCallback((text: string, tone?: 'good' | 'bad') => setToast({ text, tone }), [])
-  const update = useCallback((patch: Partial<Session>) => setS(prev => ({ ...prev, ...patch })), [])
-  const go = (sc: Screen) => { setScreen(sc); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 3200); return () => clearTimeout(t) } }, [toast])
 
-  const save = () => {
-    const entry: Saved = { id: String(Date.now()), name: `${s.room.name} · ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`, savedAt: Date.now(), roomId: s.room.id, budget: s.budget, style: s.style, design: s.design, picks: s.picks }
-    const next = [entry, ...saved].slice(0, 12)
-    try {
-      localStorage.setItem(SAVED_KEY, JSON.stringify(next))
-      setSaved(next)
-      notify('Design saved on this device', 'good')
-    } catch { notify('Could not save — browser storage is full or disabled', 'bad') }
-  }
-
-  const open = (d: Saved) => {
-    setS({ room: ROOMS.find(r => r.id === d.roomId) ?? ROOMS[2], source: { kind: 'demo' }, budget: d.budget, style: d.style, design: d.design, picks: d.picks })
-    go('studio')
-  }
-
-  const [ariaOpen, setAriaOpen] = useState(false)
-  const [lead, setLead] = useState<LeadRequest | null>(null)
-  const [arOpen, setArOpen] = useState(false)
-  const openLead = useCallback((notes: string, visit: boolean) => setLead({ source: 'aria', notes, visit }), [])
-  const openAr = useCallback(() => setArOpen(true), [])
-
-  const quickDemo = () => { setS(fresh()); go('studio') }
-  const talkToAria = () => { setS(fresh()); go('studio'); setAriaOpen(true) }
-  const restart = () => { setS(fresh()); go('room') }
+  const project = route.page === 'project' || route.page === 'build' ? getProject(route.id) : null
+  const pid = project?.id ?? ''
+  useEffect(() => { if ((route.page === 'project' || route.page === 'build') && !project) navigate({ page: 'home' }, true) }, [route, project])
+  const screen: Screen = route.page === 'project' || route.page === 'build' ? (project ? 'house' : 'home') : route.page === 'legacy' ? 'home' : route.page
+  const go = (sc: Screen) => navigate(sc === 'templates' ? { page: 'templates' } : sc === 'admin' ? { page: 'admin' } : { page: 'home' })
+  const startHome = () => navigate({ page: 'project', id: newProject('ai').id })
+  const openHome = (id: string) => navigate({ page: 'project', id })
 
   return (
     <div className="min-h-screen">
-      <Header screen={screen} go={go} canJump={screen !== 'home' && screen !== 'house'} />
-      {screen === 'home' && <Home start={() => go('room')} quickDemo={quickDemo} talk={talkToAria} wholeHome={() => go('house')} saved={saved} open={open} />}
-      {screen === 'house' && <Suspense fallback={<div className="skeleton m-8 h-96 rounded-2xl" />}><HousePlanner home={() => go('home')} notify={notify} /></Suspense>}
-      {screen === 'room' && <RoomStep s={s} update={update} next={() => go('budget')} notify={notify} />}
-      {screen === 'budget' && <BudgetStep s={s} update={update} back={() => go('room')} next={() => go('studio')} />}
-      {screen === 'studio' && <Studio s={s} update={update} notify={notify} finish={() => go('summary')} quote={() => setLead({ source: 'quote' })} ar={openAr} />}
-      {screen === 'summary' && <Summary s={s} back={() => go('studio')} save={save} restart={restart} quote={() => setLead({ source: 'quote' })} />}
-      {(screen === 'studio' || screen === 'summary') && <Aria s={s} update={update} openLead={openLead} openAr={openAr} open={ariaOpen} setOpen={setAriaOpen} />}
-      {lead && <LeadForm s={s} req={lead} close={() => setLead(null)} />}
-      {arOpen && <ArQr design={s.design} close={() => setArOpen(false)} />}
+      {screen !== 'pro' && screen !== 'house' && <Header screen={screen} go={go} canJump={false} />}
+      {screen === 'home' && <Home create={src => src === 'scratch' ? startHome() : go('templates')} openHome={openHome} />}
+      {route.page === 'plot' && <Suspense fallback={null}><PlotDetail id={route.id} back={back} notify={notify} /></Suspense>}
+      {route.page === 'contractor' && <Suspense fallback={null}><ContractorDetail id={route.id} back={back} /></Suspense>}
+      {screen === 'admin' && <Suspense fallback={null}><Admin home={() => go('home')} /></Suspense>}
+      {route.page === 'pro' && <Suspense fallback={null}><ContractorPortal projectId={route.id} notify={notify} /></Suspense>}
+      {screen === 'templates' && <Suspense fallback={null}><TemplatePicker back={() => go('home')} pick={t => {
+        // the chosen design becomes the starting house; Aria helps change it
+        const p = newProject('ai')
+        saveProject(p.id, { name: t.name, named: true, house: { plot: t.plot, budget: 600000, style: 'modern', plan: t.plan, design: {}, told: ['width', 'depth', 'floors', 'bedrooms', 'facing'] } })
+        navigate({ page: 'project', id: p.id }, true)
+      }} /></Suspense>}
+      {screen === 'house' && <Suspense fallback={<div className="skeleton m-8 h-96 rounded-2xl" />}><HousePlanner key={pid} projectId={pid} stage={route.page === 'build' ? route.stage : undefined} home={() => go('home')} journey={st => navigate({ page: 'build', id: pid, stage: st as StageId | undefined })} openProject={openHome} newHome={startHome} notify={notify} /></Suspense>}
       <Toast toast={toast} />
-      <Snapshotter />
     </div>
   )
 }

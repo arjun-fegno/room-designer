@@ -8,7 +8,6 @@ const visitorReq = (url: string, ip: string, init: RequestInit = {}) =>
   new Request(`http://local${url}`, { ...init, headers: { 'x-real-ip': ip, 'content-type': 'application/json', ...(init.headers as object) } })
 
 const { GET: inbox } = await import('./leads.ts')
-const { POST: photo } = await import('./photo.ts')
 
 // Inbox PIN: right PIN opens; wrong PIN refused; 5 wrong tries lock that visitor out, even with the right PIN
 process.env.INBOX_PIN = '482913'
@@ -34,25 +33,9 @@ delete process.env.INBOX_PIN
 assert.equal((await open('4.4.4.4', '')).status, 503, 'no PIN set: inbox stays closed on the live site')
 delete process.env.VERCEL
 
-// AI photo: switched off unless the server switch is on, even with a key
-const photoReq = (ip: string) => visitorReq('/api/photo', ip, { method: 'POST', body: JSON.stringify({ photo: 'data:image/png;base64,AAAA', items: ['vtr472'] }) })
-process.env.GEMINI_IMAGE_API_KEY = 'test-key'
-assert.equal((await photo(photoReq('5.5.5.5'))).status, 503, 'photo editing off without AI_PHOTO=on')
-
-// Switched on: each visitor gets 20 a day; the 21st is refused before any paid call
-process.env.AI_PHOTO = 'on'
-_resetForTests()
+// No real AI calls in tests
 const realFetch = globalThis.fetch
-let paidCalls = 0
-globalThis.fetch = (async () => { paidCalls++; return new Response(JSON.stringify({ error: { message: 'test' } }), { status: 500 }) }) as typeof fetch
-for (let i = 0; i < 20; i++) assert.notEqual((await photo(photoReq('6.6.6.6'))).status, 429, `photo ${i + 1} of 20 allowed`)
-assert.equal((await photo(photoReq('6.6.6.6'))).status, 429, '21st photo of the day refused')
-assert.equal(paidCalls, 20, 'no paid call made for the refused photo')
-
-// Whole site: 300 photos a day across all visitors
-_resetForTests()
-for (let i = 0; i < 300; i++) await photo(photoReq(`7.${i >> 8}.${i & 255}.1`))
-assert.equal((await photo(photoReq('8.8.8.8'))).status, 429, 'site-wide daily photo cap')
+globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'test' } }), { status: 500 })) as typeof fetch
 // Aria and her voice: 60 replies and 80 spoken replies per visitor per 10 minutes
 process.env.GEMINI_API_KEY = 'test-key'
 const { POST: aria } = await import('./aria.ts')

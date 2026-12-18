@@ -1,10 +1,5 @@
 node_modules
 dist
-dist-hosted
-.vercel
-.env*
-*.log
-abc-room-designer/
-.playwright-mcp/
-.leads.dev.json
-.claude/
+data
+.env.local
+.DS_Store
